@@ -78,6 +78,7 @@ scripts/*
 !scripts/prepare_restore.py
 !scripts/restore_new_supabase.py
 !scripts/migrar_excecoes_para_banco.py
+!scripts/importar_cadastros_prof_iseduc.py
 !scripts/cleanup_forum_duplicates.py
 !scripts/fix_weekly_schedule.py
 !scripts/repair_local_db.py

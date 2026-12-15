@@ -232,6 +232,7 @@ Formato de ID: `IS-NNN`.
 | IS-198 | Aulas: status não ficava verde por quizzes duplicados (Microsserviços) | 🟢 | 2026-11-18 |
 | IS-199 | Bandeja do servidor: painel em janela de app e atalho SysAva Professor | 🟢 | 2026-11-18 |
 | IS-201 | Admin/Avaliações: importar do banco de questões ficava vazio no escopo Manual e "Sortear Novamente" não atualizava o seletor | 🟢 | 2026-11-19 |
+| IS-223 | Importação/exportação de cadastros prof_iseduc ↔ SysAva (admin + CLI dry-run/apply + serviço idempotente) | 🟢 | 2026-12-15 |
 
 ---
 
@@ -7529,3 +7530,36 @@ novo sorteio diretamente no estado do seletor antes do `st.rerun()`.
 4. Alternar entre Automático/Manual e alterar o intervalo: o seletor deve ser
    recriado com questões do novo escopo (nunca vazio sem motivo).
 5. Importar: as questões escolhidas devem aparecer em "Questões cadastradas".
+
+---
+
+## IS-223 — Importação/exportação de cadastros prof_iseduc ↔ SysAva 🟢
+
+**Pedido:** permitir que o SysAva comece zerado e receba do novo projeto
+`prof_iseduc` os cadastros extraídos do portal iSeduc (escola, turmas,
+disciplinas e alunos RA+nome), com sessão de importação/exportação.
+
+**Implementação:**
+- `services/cadastros_prof_iseduc.py`: lê/valida pacote `.zip`/`.json`
+  (`cadastros.json` no schema `cadastros_prof_iseduc` v1), `planejar_importacao`
+  (dry-run/diff sem gravar) e `importar_pacote` (idempotente: escola por nome,
+  turma por código, disciplina por nome normalizado/alias, aluno por RA,
+  matrícula por usuário/turma; cria professor opcional como `teacher`).
+  Exporta também `exportar_cadastros_atuais()` no mesmo schema.
+- `views/admin.py`: novo bloco **5️⃣ Importar / Exportar Cadastros (prof_iseduc)**
+  em Admin → Configuração, com upload, prévia/métricas, checkbox de criar
+  professor, botão aplicar, log e exportação dos cadastros atuais.
+- `scripts/importar_cadastros_prof_iseduc.py`: CLI (dry-run padrão, `--apply`,
+  `--no-professor`, `--json`).
+- `tests/test_cadastros_prof_iseduc.py`: validação, zip roundtrip e dry-run.
+- Projeto `prof_iseduc` (`E:\dev\prof_iseduc`): exportador/sessão Streamlit de
+  cadastros (`core/cadastros.py`, `app/cadastros.py`, IS-018).
+
+**Validação:** `pytest tests/test_cadastros_prof_iseduc.py -q` → 3 passed;
+exportação real do SysAva gerou pacote com 3 turmas, 23 disciplinas e 67 alunos;
+dry-run de importação reconheceu todos como existentes (0 novos). Teste de
+`--apply` deve ser feito em banco zerado/de teste.
+
+**Como validar:** Admin → Configuração → bloco 5 (upload/prévia) ou
+`python scripts\importar_cadastros_prof_iseduc.py --file <pacote.zip>`; para
+gravar, adicionar `--apply`.

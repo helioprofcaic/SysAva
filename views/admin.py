@@ -4,6 +4,7 @@ from services import database as db
 from services import local_cache
 from services import auth
 from services import ai_generation as ai
+from services import cadastros_prof_iseduc as cad_prof_iseduc
 from views.aulas import clean_svg_content
 from services.pdf_extractor import strip_base64_images
 from services import quiz_parser
@@ -253,6 +254,102 @@ def show_page():
                                 st.text_area("Log de Importação", value=msg, height=150)
                             else:
                                 st.error(f"Erro: {msg}")
+
+            with st.expander("5️⃣ Importar / Exportar Cadastros (prof_iseduc)", expanded=False):
+                st.caption(
+                    "Pacote `.zip`/`.json` gerado pelo prof_iseduc com escola, turmas, "
+                    "disciplinas e alunos (RA + nome). A importação é idempotente."
+                )
+                _prof_export = {}
+                try:
+                    _u_sess = db.get_user(st.session_state.get("username") or "")
+                    _prof_export = {
+                        "nome": st.session_state.get("usuario") or (_u_sess or {}).get("name") or "",
+                        "ra": (_u_sess or {}).get("ra") or "",
+                        "perfil": "Professor(a)",
+                    }
+                except Exception:
+                    _prof_export = {"nome": st.session_state.get("usuario") or "", "ra": ""}
+
+                cad_upload = st.file_uploader(
+                    "Pacote de cadastros do prof_iseduc (.zip ou .json)",
+                    type=["zip", "json"],
+                    key="setup_cad_prof_upload",
+                    disabled=not db.is_db_connected(),
+                )
+                if cad_upload is not None and db.is_db_connected():
+                    try:
+                        _dados_cad = cad_prof_iseduc.ler_pacote(cad_upload.getvalue())
+                        _plano_cad = cad_prof_iseduc.planejar_importacao(_dados_cad)
+                        if not _plano_cad.get("ok"):
+                            for _e in _plano_cad.get("erros") or []:
+                                st.error(_e)
+                        else:
+                            _r = _plano_cad.get("resumo") or {}
+                            st.success(
+                                f"Pacote válido: escola **{(_plano_cad.get('escola') or {}).get('nome')}** · "
+                                f"{_r.get('turmas', 0)} turma(s), {_r.get('disciplinas', 0)} disciplina(s), "
+                                f"{_r.get('alunos', 0)} aluno(s)."
+                            )
+                            for _a in _plano_cad.get("alertas") or []:
+                                st.warning(_a)
+                            m1, m2, m3, m4 = st.columns(4)
+                            m1.metric("Turmas novas/existentes",
+                                      f"{_r.get('turmas_novas', 0)}/{_r.get('turmas_existentes', 0)}")
+                            m2.metric("Disciplinas novas/existentes",
+                                      f"{_r.get('disciplinas_novas', 0)}/{_r.get('disciplinas_existentes', 0)}")
+                            m3.metric("Alunos novos/existentes",
+                                      f"{_r.get('alunos_novos', 0)}/{_r.get('alunos_existentes', 0)}")
+                            m4.metric("Matrículas novas", _r.get("matriculas_novas", 0))
+                            _prof_plano = _plano_cad.get("professor") or {}
+                            st.caption(
+                                f"Professor(a): {_prof_plano.get('nome') or '—'} "
+                                f"(RA {_prof_plano.get('ra') or '—'}) → {_prof_plano.get('acao')}"
+                            )
+                            if _plano_cad.get("turmas"):
+                                st.dataframe(pd.DataFrame(_plano_cad["turmas"]),
+                                             use_container_width=True, hide_index=True)
+                            if _plano_cad.get("disciplinas"):
+                                with st.expander(f"Disciplinas ({len(_plano_cad['disciplinas'])})"):
+                                    st.dataframe(pd.DataFrame(_plano_cad["disciplinas"]),
+                                                 use_container_width=True, hide_index=True)
+                            _criar_prof = st.checkbox(
+                                "Criar conta de professor se não existir (senha inicial = RA)",
+                                value=True, key="setup_cad_prof_criar_prof",
+                            )
+                            if st.button("📥 Aplicar importação de cadastros", type="primary",
+                                         key="setup_cad_prof_apply"):
+                                with st.spinner("Importando cadastros..."):
+                                    _res = cad_prof_iseduc.importar_pacote(
+                                        _dados_cad, aplicar=True, criar_professor=_criar_prof)
+                                if _res.get("ok"):
+                                    st.success("Cadastros importados com sucesso!")
+                                else:
+                                    st.warning("Importação concluída com avisos/erros.")
+                                if _res.get("log"):
+                                    st.text_area("Log da importação", value="\n".join(_res["log"]),
+                                                 height=180, key="setup_cad_prof_log")
+                                for _e in _res.get("erros") or []:
+                                    st.error(_e)
+                    except Exception as _exc:
+                        st.error(f"Erro ao ler o pacote: {_exc}")
+
+                st.divider()
+                if st.button("📤 Gerar pacote de cadastros atuais (.zip)",
+                             key="setup_cad_prof_export", disabled=not db.is_db_connected()):
+                    try:
+                        _bytes = cad_prof_iseduc.exportar_cadastros_atuais(_prof_export)
+                        st.session_state["setup_cad_prof_export_zip"] = _bytes
+                    except Exception as _exc:
+                        st.error(f"Erro ao exportar cadastros: {_exc}")
+                if st.session_state.get("setup_cad_prof_export_zip"):
+                    st.download_button(
+                        "⬇️ Baixar cadastros do SysAva (.zip)",
+                        data=st.session_state["setup_cad_prof_export_zip"],
+                        file_name="cadastros_sysava.zip",
+                        mime="application/zip",
+                        key="setup_cad_prof_download",
+                    )
 
             if db.is_db_connected() and db_structure_exists:
                 st.divider()
