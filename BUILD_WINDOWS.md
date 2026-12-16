@@ -45,3 +45,24 @@ execução. O tema visual fica empacotado em `.streamlit\config.toml`.
 - O build precisa de Inno Setup 6 instalado em `%LOCALAPPDATA%\Programs\Inno Setup 6`, Program Files ou PATH.
 - O executável é onedir; o zip/setup é grande por incluir Streamlit/pandas/Plotly etc.
 - Plugins usam o Python embarcado do SysAva (não precisam de Python instalado no PC).
+
+## Assinatura Authenticode (opcional — reduz alerta do SmartScreen)
+
+1. Crie um certificado (para testes/laboratório ou use um certificado OV/EV real):
+
+```powershell
+$env:CODE_SIGN_PFX_PASSWORD = "sua-senha"
+powershell -ExecutionPolicy Bypass -File .\scripts\criar_certificado_assinatura.ps1 -InstalarConfianca
+```
+
+2. Assine no build:
+
+```powershell
+$env:CODE_SIGN_PFX_PASSWORD = "sua-senha"
+powershell -ExecutionPolicy Bypass -File .\scripts\build_sysava.ps1 -SignPfx .\certs\codesign.pfx
+```
+
+Também aceita certificado instalado no Windows com `-SignThumbprint <thumbprint>`. O script assina
+`SysAva.exe`, `SysAva_Setup.exe` e `SysAva_Plugins_Setup.exe` com timestamp SHA-256.
+Para distribuir fora das máquinas do laboratório, use um certificado de Autoridade Certificadora
+(OV/EV); `certs/`, `*.pfx` e `*.cer` estão no `.gitignore` e não devem ser versionados.

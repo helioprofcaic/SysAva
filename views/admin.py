@@ -195,8 +195,9 @@ def show_page():
                     )
                     st.cache_data.clear()
                 else:
+                    _msg_wiz = _res_wiz.get("mensagem") or "; ".join(_res_wiz.get("erros") or [])
                     st.warning("Não foi possível concluir a importação automática do Wizard: "
-                               + "; ".join(_res_wiz.get("erros") or [])[:400])
+                               + str(_msg_wiz)[:600])
             else:
                 st.info(
                     "🧙 Há dados extraídos do iSeduc aguardando importação. Configure o Supabase e "

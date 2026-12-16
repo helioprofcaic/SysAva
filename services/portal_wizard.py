@@ -193,6 +193,19 @@ def importar_resultado(resultado: dict[str, Any] | None = None, *,
     if not db.check_db_structure():
         return {"ok": False, "pendente": True,
                 "mensagem": "Estrutura do banco ainda não existe. Em Admin → Setup, copie/execute o SQL do DATABASE_MODEL.md e tente novamente."}
+    try:
+        sb = getattr(db, "supabase", None)
+        if sb is not None:
+            sb.table("app_users").select("username, status, is_active, is_portal").limit(1).execute()
+    except Exception as exc:  # noqa: BLE001
+        return {
+            "ok": False, "pendente": True,
+            "mensagem": (
+                "Estrutura do banco está desatualizada (ex.: coluna status/is_portal em app_users). "
+                "Em Admin → Setup, copie e execute novamente o SQL atualizado do DATABASE_MODEL.md. "
+                f"Detalhe: {str(exc)[:180]}"
+            ),
+        }
     logs: list[str] = []
     erros: list[str] = []
     pacotes_res = []

@@ -1,13 +1,55 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 param(
     [switch]$SkipTests,
     [switch]$SkipCore,
-    [switch]$SkipPlugins
+    [switch]$SkipPlugins,
+    [string]$SignPfx = "",
+    [string]$SignThumbprint = "",
+    [string]$SignPasswordEnv = "CODE_SIGN_PFX_PASSWORD",
+    [string]$TimestampUrl = "http://timestamp.digicert.com"
 )
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 
+# ---------- Assinatura Authenticode opcional (SmartScreen/reputacao) ----------
+$script:Signtool = $null
+$script:SignArgs = @()
+$script:SigningEnabled = $false
+if ($SignPfx -or $SignThumbprint) {
+    $cand = @()
+    $cmd = Get-Command signtool.exe -ErrorAction SilentlyContinue
+    if ($cmd) { $cand += $cmd.Source }
+    $kits = @(
+        (Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin"),
+        (Join-Path $env:ProgramFiles "Windows Kits\10\bin")
+    ) | Where-Object { $_ -and (Test-Path $_) }
+    foreach ($k in $kits) {
+        $cand += Get-ChildItem $k -Recurse -Filter "signtool.exe" -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '\\x64\\' } |
+            Sort-Object FullName -Descending | Select-Object -ExpandProperty FullName
+    }
+    $script:Signtool = $cand | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+    if (-not $script:Signtool) { throw "signtool.exe nao encontrado (instale Windows SDK)." }
+    $script:SignArgs = @("sign", "/fd", "SHA256", "/tr", $TimestampUrl, "/td", "SHA256")
+    if ($SignPfx) {
+        if (-not (Test-Path $SignPfx)) { throw "PFX de assinatura nao encontrado: $SignPfx" }
+        $pwd = [Environment]::GetEnvironmentVariable($SignPasswordEnv)
+        if (-not $pwd) { throw "Defina a senha do PFX na variavel de ambiente $SignPasswordEnv." }
+        $script:SignArgs += @("/f", $SignPfx, "/p", $pwd)
+    } else {
+        $script:SignArgs += @("/sha1", $SignThumbprint)
+    }
+    $script:SigningEnabled = $true
+}
+function Sign-Arquivo([string]$Caminho) {
+    if (-not $script:SigningEnabled) { return }
+    if (-not (Test-Path $Caminho)) { Write-Host "Aviso: arquivo para assinar nao encontrado: $Caminho" -ForegroundColor Yellow; return }
+    Write-Host "==> Assinando: $(Split-Path -Leaf $Caminho)" -ForegroundColor Cyan
+    $signCmdArgs = @($script:SignArgs) + @($Caminho)
+    & $script:Signtool @signCmdArgs
+    if ($LASTEXITCODE -ne 0) { throw "Falha ao assinar $Caminho (signtool exit $LASTEXITCODE)." }
+}
 Write-Host "==> Build Windows SysAva" -ForegroundColor Cyan
 $py = Join-Path $Root ".sysenv\Scripts\python.exe"
 if (-not (Test-Path $py)) {
@@ -36,6 +78,7 @@ if (-not $SkipCore) {
     if ($LASTEXITCODE -ne 0) { throw "PyInstaller falhou." }
     $distDir = Join-Path $Root "dist\SysAva"
     if (-not (Test-Path $distDir)) { throw "Saida dist\SysAva nao encontrada." }
+    Sign-Arquivo (Join-Path $distDir "SysAva.exe")
     $zip = Join-Path $Root "dist\SysAva_windows.zip"
     if (Test-Path $zip) { Remove-Item -LiteralPath $zip -Force }
     Compress-Archive -Path (Join-Path $distDir "*") -DestinationPath $zip -Force
@@ -74,11 +117,13 @@ if ($isccPath) {
         Write-Host "==> Gerando SysAva_Setup.exe..." -ForegroundColor Cyan
         & $isccPath (Join-Path $Root "installer\SysAva.iss")
         if ($LASTEXITCODE -ne 0) { throw "Inno Setup (SysAva.iss) falhou." }
+        Sign-Arquivo (Join-Path $Root "dist\SysAva_Setup.exe")
     }
     if (-not $SkipPlugins) {
         Write-Host "==> Gerando SysAva_Plugins_Setup.exe..." -ForegroundColor Cyan
         & $isccPath (Join-Path $Root "installer\SysAva_Plugins.iss")
         if ($LASTEXITCODE -ne 0) { throw "Inno Setup (SysAva_Plugins.iss) falhou." }
+        Sign-Arquivo (Join-Path $Root "dist\SysAva_Plugins_Setup.exe")
     }
     Get-ChildItem (Join-Path $Root "dist") -Filter "SysAva*Setup.exe" | ForEach-Object {
         Write-Host ("==> Instalador: {0}" -f $_.FullName) -ForegroundColor Green

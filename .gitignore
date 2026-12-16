@@ -124,3 +124,7 @@ Log_Build.txt
 *.bak_*
 data/repo/plugins/*.bak*
 data/escola_ativa.db.bak*
+
+certs/
+*.pfx
+*.cer
