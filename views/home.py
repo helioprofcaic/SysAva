@@ -366,6 +366,49 @@ def show_teacher_dashboard():
             st.markdown("##### Engajamento por Aluno")
             st.dataframe(df[['Aluno', 'lessons', 'quizzes', 'forum']].rename(columns={'lessons': 'Aulas', 'quizzes': 'Quizzes', 'forum': 'Fórum'}), width="stretch")
 
+def _passo_a_passo_wizard():
+    from services import portal_wizard as wizard
+
+    st.warning(
+        "O SysAva ainda está sem dados cadastrados. Siga os dois passos abaixo — "
+        "não é preciso programar nem editar arquivos."
+    )
+    res = wizard.carregar_resultado()
+    if res and wizard.ja_importado(res):
+        st.success("Os dados do iSeduc já foram importados. Abra a aba **Visão Geral** ou recarregue a página.")
+        return
+    with st.container(border=True):
+        st.markdown("### 🧙 Passo 1 — Buscar seus dados no iSeduc")
+        st.markdown(
+            "Vá em **Portal → 🧙 Wizard**. O robô abre o portal iSeduc, você faz login e ele "
+            "extrai automaticamente **professor, escola, turmas, disciplinas e alunos**."
+        )
+        if st.button("🧙 Abrir Wizard do Portal (Passo 1)", type="primary", key="home_ir_wizard"):
+            st.session_state["portal_secao_wizard"] = True
+            st.session_state.page = "Portal"
+            st.rerun()
+        if res:
+            r = wizard.resumo_resultado(res)
+            st.info(
+                f"✓ Extração já feita: {r.get('pacotes', 0)} escola(s), "
+                f"{r.get('turmas', 0)} turma(s), {r.get('alunos', 0)} aluno(s). Siga para o Passo 2."
+            )
+    with st.container(border=True):
+        st.markdown("### ⚙️ Passo 2 — Configurar o Supabase no Admin")
+        st.markdown(
+            "Vá em **Admin → Setup**, informe URL e chave do Supabase e execute o SQL de "
+            "criação das tabelas (`DATABASE_MODEL.md`, já incluído no app). "
+            "Ao conectar/criar a estrutura, o SysAva importa automaticamente os dados do Passo 1."
+        )
+        if st.button("⚙️ Abrir Admin → Setup (Passo 2)", type="primary", key="home_ir_admin"):
+            st.session_state.page = "Admin"
+            st.rerun()
+    st.caption(
+        "Depois desses dois passos, escola, turmas, disciplinas, alunos e seu acesso de professor "
+        "estarão prontos no SysAva."
+    )
+
+
 def show_page():
     school_info = db.get_school()
     school_name = school_info.get('name') if school_info else None
@@ -378,6 +421,18 @@ def show_page():
     role = st.session_state.get('role')
 
     if role in ['teacher', 'admin']:
+        try:
+            from services import portal_wizard as wizard
+            sem_dados = wizard.dados_ausentes()
+        except Exception:
+            sem_dados = False
+        if sem_dados:
+            abas = st.tabs(["🚀 Passo a Passo", "📊 Visão Geral"])
+            with abas[0]:
+                _passo_a_passo_wizard()
+            with abas[1]:
+                st.info("A visão geral será exibida quando os dados forem importados (Passos 1 e 2).")
+            return
         show_teacher_dashboard()
     else: # student or default
         show_student_home()

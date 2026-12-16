@@ -67,6 +67,14 @@ def plugin_dir(plugin_id: str) -> Path:
     return PLUGINS_DIR / str(plugin_id)
 
 
+def slug_id(texto: Any) -> str:
+    import re
+    import unicodedata
+    s = unicodedata.normalize("NFD", str(texto or ""))
+    s = "".join(c for c in s if unicodedata.category(c) != "Mn")
+    return re.sub(r"[^A-Za-z0-9]+", "-", s).strip("-").lower() or "sem-nome"
+
+
 def _ler_manifest(plugin_id: str) -> dict[str, Any]:
     arq = plugin_dir(plugin_id) / "manifest.json"
     if not arq.exists():

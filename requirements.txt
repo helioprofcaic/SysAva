@@ -42,3 +42,4 @@ selenium
 webdriver-manager
 jinja2
 pywebview>=5.3,<6.0
+playwright>=1.48,<2.0

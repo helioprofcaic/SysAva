@@ -26,7 +26,13 @@ for arq, dest in (
     if os.path.isfile(src):
         datas.append((src, dest))
 
-for pkg in ("streamlit", "webview", "pandas", "pyarrow", "altair", "tornado",
+# Documentação usada em runtime pelo painel Admin (ex.: criar estrutura do Supabase zerado)
+for arq_doc in ("DATABASE_MODEL.md", "NOVO_BANCO_SCHEMA.sql"):
+    src_doc = os.path.join(ROOT, "docs", arq_doc)
+    if os.path.isfile(src_doc):
+        datas.append((src_doc, "docs"))
+
+for pkg in ("streamlit", "webview", "playwright", "pandas", "pyarrow", "altair", "tornado",
             "requests", "httpx", "supabase", "postgrest", "storage3",
             "pdfplumber", "pypdf", "PIL", "bcrypt", "psutil", "dotenv",
             "openai", "plotly", "jinja2", "flask", "fastapi", "uvicorn",

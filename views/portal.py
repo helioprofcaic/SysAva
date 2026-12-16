@@ -19,6 +19,7 @@ import streamlit as st
 
 from services import database as db
 from services import portal_api
+from services import portal_wizard as wizard
 
 SECOES = [
     "📝 Planejar aulas",
@@ -27,6 +28,7 @@ SECOES = [
     "📊 Painel / Consolidadas",
     "📊 Notas",
     "⚙️ Config",
+    "🧙 Wizard",
 ]
 
 
@@ -767,6 +769,107 @@ def _resultado_grade(rel, err, turma):
 
 
 # ===========================================================================
+# 🧙 Wizard do Portal iSeduc (extração automática de dados)
+# ===========================================================================
+def _wizard_portal():
+    import os
+    from pathlib import Path
+    st.subheader("🧙 Wizard do Portal iSeduc")
+    st.caption(
+        "O robô abre o portal iSeduc, aguarda você fazer login e extrai automaticamente "
+        "professor, escola(s), turmas, disciplinas e alunos — igual ao prof_iseduc. "
+        "Depois, configure o Supabase em **Admin → Setup** e os dados serão importados "
+        "automaticamente, sem editar JSON ou SQL manualmente."
+    )
+
+    rodando = wizard.esta_rodando()
+    status = wizard.ler_status()
+    if not rodando:
+        if st.button("🌐 Abrir portal iSeduc e extrair meus dados", type="primary",
+                     key="wiz_iniciar"):
+            try:
+                wizard.iniciar_wizard()
+                st.rerun()
+            except Exception as exc:  # noqa: BLE001
+                st.error(f"Não foi possível iniciar o Wizard: {exc}")
+        st.caption("Abre uma janela do Chrome/Chromium. Faça login no iSeduc e não feche a janela até terminar.")
+    else:
+        st.warning(f"Wizard em andamento — {status.get('mensagem') or status.get('estado')}")
+        if st.button("🔄 Atualizar andamento", key="wiz_atualizar"):
+            st.rerun()
+
+    estado = status.get("estado")
+    if estado == "concluido" and status.get("resultado"):
+        res = status.get("resultado") or {}
+        st.success(
+            f"Extração concluída: {res.get('pacotes', 0)} escola(s) · "
+            f"{res.get('turmas', 0)} turma(s) · {res.get('alunos', 0)} aluno(s)."
+        )
+    elif estado == "erro":
+        st.error(f"Falha no Wizard: {status.get('erro') or status.get('mensagem')}")
+    log_file = Path(status.get("log_file") or "")
+    if log_file.exists():
+        linhas = log_file.read_text(encoding="utf-8", errors="replace").splitlines()
+        with st.expander("Log do Wizard", expanded=rodando or estado == "erro"):
+            st.code("\n".join(linhas[-80:]) or "(sem log ainda)", language="text")
+
+    resultado = wizard.carregar_resultado()
+    if not resultado:
+        return
+    resumo = wizard.resumo_resultado(resultado)
+    st.divider()
+    st.markdown("### Dados extraídos do iSeduc")
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Escolas", resumo.get("pacotes", 0))
+    c2.metric("Turmas", resumo.get("turmas", 0))
+    c3.metric("Disciplinas", resumo.get("disciplinas", 0))
+    c4.metric("Alunos", resumo.get("alunos", 0))
+    prof = resumo.get("professor") or {}
+    st.caption(
+        f"Professor(a): **{prof.get('nome') or '-'}** (RA {prof.get('ra') or '-'}) · "
+        f"Ano letivo: {resumo.get('ano_letivo') or '-'} · extraído em {str(resumo.get('extraido_em') or '')[:19].replace('T', ' ')}"
+    )
+    tabela = []
+    for p in resultado.get("pacotes") or []:
+        r = p.get("resumo") or {}
+        tabela.append({
+            "Escola": (p.get("escola") or {}).get("nome") or "-",
+            "Turmas": r.get("turmas", 0),
+            "Disciplinas": r.get("disciplinas", 0),
+            "Alunos": r.get("alunos", 0),
+        })
+    if tabela:
+        st.dataframe(pd.DataFrame(tabela), width="stretch", hide_index=True)
+
+    if wizard.ja_importado(resultado):
+        st.success("Esses dados já foram importados para o banco do SysAva.")
+        return
+    try:
+        check = wizard.importar_resultado(resultado, aplicar=False)
+    except Exception as exc:  # noqa: BLE001
+        check = {"ok": False, "erro": str(exc)}
+    if check.get("pendente"):
+        st.info(check.get("mensagem") or "Configure o Supabase em Admin → Setup para importar.")
+        if st.button("⚙️ Ir para Admin → Setup (Passo 2)", type="primary", key="wiz_ir_admin"):
+            st.session_state.page = "Admin"
+            st.rerun()
+    else:
+        st.success("Banco conectado e estrutura criada. Você já pode importar os dados do iSeduc.")
+        if st.button("📥 Importar dados extraídos para o banco agora", type="primary", key="wiz_importar"):
+            with st.spinner("Importando dados no banco..."):
+                res = wizard.importar_resultado(resultado, aplicar=True)
+            if res.get("ok"):
+                st.success("Dados importados com sucesso! Escola, turmas, disciplinas, alunos e seu usuário foram criados.")
+                st.cache_data.clear()
+                st.rerun()
+            else:
+                st.error("Algumas importações falharam: " + "; ".join(res.get("erros") or [])[:500])
+                for p in res.get("pacotes") or []:
+                    if not p.get("ok"):
+                        st.warning(f"{p.get('escola')}: {'; '.join(p.get('erros') or [])[:300]}")
+
+
+# ===========================================================================
 # Render
 # ===========================================================================
 def show_page():
@@ -775,15 +878,23 @@ def show_page():
 
     online, detail = portal_api.status()
     _api_badge(online, detail)
-
-    turma, subject = _sidebar_contexto()
-
     st.divider()
+
+    if st.session_state.pop("portal_secao_wizard", False):
+        st.session_state["portal_secao"] = "🧙 Wizard"
+    if "portal_secao" not in st.session_state:
+        st.session_state["portal_secao"] = SECOES[0]
     try:
-        secao = st.segmented_control("Seção", SECOES, default=SECOES[0])
+        secao = st.segmented_control("Seção", SECOES, key="portal_secao")
     except Exception:
         secao = st.radio("Seção", SECOES, horizontal=True)
     secao = secao or SECOES[0]
+
+    if secao == "🧙 Wizard":
+        _wizard_portal()
+        return
+
+    turma, subject = _sidebar_contexto()
 
     if turma is None:
         st.info("Nenhuma turma disponível para montar o contexto.")

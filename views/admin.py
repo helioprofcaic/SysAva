@@ -131,12 +131,79 @@ def generate_printable_answer_key_html(school_name, subject_name, type_label, ex
 
 def show_page():
     st.header("🛡️ Painel Administrativo")
+    st.markdown(
+        """
+        <style>
+        /* Destaque dos campos a preencher no painel administrativo */
+        div[data-testid="stAppViewContainer"] div[data-testid="stTextInput"] input,
+        div[data-testid="stAppViewContainer"] div[data-testid="stTextArea"] textarea,
+        div[data-testid="stAppViewContainer"] div[data-testid="stNumberInput"] input,
+        div[data-testid="stAppViewContainer"] div[data-testid="stDateInput"] input {
+            border: 2px solid #f59e0b !important;
+            border-radius: 8px !important;
+            background-color: rgba(245, 158, 11, 0.10) !important;
+            box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.25) !important;
+            transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
+        }
+        div[data-testid="stAppViewContainer"] div[data-testid="stTextInput"] input:focus,
+        div[data-testid="stAppViewContainer"] div[data-testid="stTextArea"] textarea:focus,
+        div[data-testid="stAppViewContainer"] div[data-testid="stNumberInput"] input:focus,
+        div[data-testid="stAppViewContainer"] div[data-testid="stDateInput"] input:focus {
+            border-color: #ef4444 !important;
+            background-color: rgba(239, 68, 68, 0.10) !important;
+            box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.35) !important;
+        }
+        div[data-testid="stAppViewContainer"] input[aria-invalid="true"],
+        div[data-testid="stAppViewContainer"] textarea[aria-invalid="true"] {
+            border-color: #ef4444 !important;
+            background-color: rgba(239, 68, 68, 0.12) !important;
+        }
+        div[data-testid="stAppViewContainer"] div[data-testid="stSelectbox"] > div > div[data-baseweb="select"] > div {
+            border: 2px solid #f59e0b !important;
+            border-radius: 8px !important;
+            background-color: rgba(245, 158, 11, 0.08) !important;
+        }
+        div[data-testid="stAppViewContainer"] div[data-testid="stSelectbox"] > div > div[data-baseweb="select"] > div:focus-within {
+            border-color: #ef4444 !important;
+            box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.35) !important;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.caption("⚠️ Campos com contorno amarelo (vermelho ao focar) indicam preenchimento pendente/obrigatório.")
 
     if not db.is_db_connected():
         st.warning("Funcionalidade disponível apenas com banco de dados conectado.")
         # Não retornamos aqui para permitir que a aba de configuração apareça mesmo offline
 
     db_structure_exists = db.check_db_structure()
+
+    # Wizard do Portal: importa automaticamente dados extraídos do iSeduc quando o banco estiver pronto
+    try:
+        from services import portal_wizard as _wizard
+        _wiz_res = _wizard.carregar_resultado()
+        if _wiz_res and not _wizard.ja_importado(_wiz_res):
+            if db.is_db_connected() and db_structure_exists:
+                with st.spinner("Importando automaticamente os dados extraídos do iSeduc (Wizard)..."):
+                    _res_wiz = _wizard.importar_resultado(_wiz_res, aplicar=True)
+                if _res_wiz.get("ok"):
+                    r = _res_wiz.get("resumo") or {}
+                    st.success(
+                        f"✅ Dados do iSeduc importados automaticamente: {r.get('pacotes', 0)} escola(s), "
+                        f"{r.get('turmas', 0)} turma(s), {r.get('alunos', 0)} aluno(s)."
+                    )
+                    st.cache_data.clear()
+                else:
+                    st.warning("Não foi possível concluir a importação automática do Wizard: "
+                               + "; ".join(_res_wiz.get("erros") or [])[:400])
+            else:
+                st.info(
+                    "🧙 Há dados extraídos do iSeduc aguardando importação. Configure o Supabase e "
+                    "crie a estrutura (expander 1 e 2 abaixo); a importação será automática."
+                )
+    except Exception as _e_wiz:  # noqa: BLE001
+        st.caption(f"Wizard: {str(_e_wiz)[:160]}")
 
     main_section = st.radio("Seção", ["⚙️ Configurações Gerais", "📚 Configurações de Conteúdos"], horizontal=True)
 
@@ -208,8 +275,20 @@ def show_page():
                 st.info("Copie o código abaixo e execute-o no 'SQL Editor' do seu projeto Supabase para criar toda a estrutura necessária.")
 
                 try:
-                    # O caminho deve ser relativo à raiz do projeto, onde o app.py é executado
-                    with open("docs/DATABASE_MODEL.md", "r", encoding="utf-8") as f:
+                    _docs_modelo = []
+                    try:
+                        import sysava_paths as _SP
+                        _docs_modelo = [
+                            os.path.join(str(_SP.RESOURCES_DIR), "docs", "DATABASE_MODEL.md"),
+                            os.path.join(str(_SP.RUNTIME_DIR), "docs", "DATABASE_MODEL.md"),
+                        ]
+                    except Exception:
+                        pass
+                    _docs_modelo.append(os.path.join("docs", "DATABASE_MODEL.md"))
+                    _arq_modelo = next((p for p in _docs_modelo if os.path.exists(p)), None)
+                    if not _arq_modelo:
+                        raise FileNotFoundError("docs/DATABASE_MODEL.md")
+                    with open(_arq_modelo, "r", encoding="utf-8") as f:
                         content = f.read()
 
                     # Extrai o bloco de código SQL do arquivo markdown
