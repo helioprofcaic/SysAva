@@ -65,6 +65,10 @@ em `pending_queue` e entrega **uma aÃ§Ã£o por ping** (~10 s) na ordem marcad
   `lab_status.json` sob um **Ãºnico lock** (leitura + gravaÃ§Ã£o), entÃ£o um `/ping`
   concorrente nÃ£o apaga o comando recÃ©m-enfileirado â€” se o painel mostra
   â€œsolicitado a N mÃ¡quina(s)â€, o comando foi realmente gravado.
+  Desde o **IS-209**, se o `lab_status.json` estiver corrompido o receiver move
+  o arquivo para `.corrupt-<data>` e recomeÃ§a; o painel/`/health` tambÃ©m caem
+  para o `LIVE_CACHE` (RAM) quando o arquivo nÃ£o puder ser lido, em vez de
+  mostrar 0 mÃ¡quinas.
 - **Instalar Kit Lab DS**: instala o kit de desenvolvimento via winget (aba **Ferramentas**).
 - **Abrir Prova Motriz**: abre https://prova-motriz.jovensgenios.com/entrar no navegador dos PCs selecionados (ou de todos, na Ferramentas/painel web). Requer agente build 7.
 
@@ -135,6 +139,14 @@ em `pending_queue` e entrega **uma aÃ§Ã£o por ping** (~10 s) na ordem marcad
   botão **🔄 Atualizar lista de alunos** força a releitura de `app_users`
   (`role=student`), ignorando o cache de 30 min; em falha do Supabase,
   mantém a lista em cache e avisa.
+- **Agenda de liberação de telas**: em **Ferramentas → ⏰ Agenda de liberação
+  de telas**, marque **Ativar agenda**, escolha o horário inicial (padrão
+  **17:30**), o final (padrão **23:00**) e os dias. O servidor primário libera
+  os PCs online uma vez por dia dentro da janela (se o primário ainda estiver
+  em versão antiga, o assistente assume); PCs que ligarem depois do
+  início também são liberados assim que o agente conectar. Reativar o bloqueio
+  manualmente não é desfeito pela agenda no mesmo dia. A configuração fica em
+  `agenda_telas.json` e é replicada ao peer (API `GET/POST /api/agenda_telas`).
 
 ### 4. Modo NÃ£o Invasivo (Bloqueio via Hosts) ðŸ›¡ï¸
 Para mÃ¡quinas em que **nÃ£o Ã© possÃ­vel instalar o agente**, existe uma alternativa
@@ -381,7 +393,9 @@ Os dois receivers podem ficar online e se completam:
 
 - Descobrem-se por **UDP 5002** (e tambÃ©m pela 5001, jÃ¡ liberada). Fallback:
   `peers.txt` com uma URL por linha (ex.: `http://192.168.10.126:5000`) ou
-  `PEER_URLS=http://ip:5000,...` no `.env`.
+  `PEER_URLS=http://ip:5000,...` no `.env`. Desde o **IS-209** o anÃºncio tambÃ©m
+  vai para as sub-redes (`x.x.x.255`, `192.168.10.255`, `192.168.11.255`), para
+  funcionar em PCs com mais de uma interface (LAN + Tailscale).
 - Cada um consulta `/api/peer/state` do outro a cada 5 s e mostra no dashboard a
   **uniÃ£o** das mÃ¡quinas (marcadas â€œvia <host>â€). O radar do Streamlit tambÃ©m vÃª
   as duas.
@@ -405,9 +419,11 @@ Os dois receivers podem ficar online e se completam:
   manutenÃ§Ã£o, o normal Ã© subir o notebook manualmente.
 - **Bandeja (tray) do servidor:** rode `tray_servidor.bat` no PC do laboratório.
   Mostra o **IP atual** no título/menu (atualiza sozinho), o status (verde/amarelo/
-  vermelho) e permite abrir o painel local, **abrir o painel do 2º servidor**
-  (peer via `/api/peer/state`), ver o log, reiniciar, iniciar/parar e marcar
-  **"Iniciar com o Windows"**. Também tem **Abrir SysAva (8501)** e **Apps**
+  vermelho) e permite abrir o painel local, **abrir o painel em janela (app)**
+  (Edge/Chrome em modo aplicativo, sem barra de endereço e com perfil próprio),
+  **criar o atalho "SysAva Professor"** (desktop/menu Iniciar), **abrir o painel
+  do 2º servidor** (peer via `/api/peer/state`), ver o log, reiniciar,
+  iniciar/parar e marcar **"Iniciar com o Windows"**. Também tem **Abrir SysAva (8501)** e **Apps**
   (Streamlit local quando há `.sysenv`/`app.py`; senão abre o portal na
   nuvem) e **Parar todos os apps**. Se a tarefa `SysAva Servidor` (SYSTEM) já estiver
   rodando, a bandeja apenas monitora: nunca abre uma segunda instância.

@@ -20,7 +20,11 @@ import sqlite3
 import threading
 from datetime import datetime
 
-_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+try:
+    import sysava_paths as _SP
+    _PROJECT_ROOT = str(_SP.RUNTIME_DIR)
+except Exception:
+    _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _CACHE_DIR = os.path.join(_PROJECT_ROOT, "data", "cache")
 _CACHE_DB = os.path.join(_CACHE_DIR, "sysava_cache.db")
 

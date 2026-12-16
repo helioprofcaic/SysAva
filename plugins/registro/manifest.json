@@ -1,0 +1,10 @@
+{
+  "id": "registro",
+  "nome": "Registro de Aula",
+  "versao": "1.0.0",
+  "entrypoint": "class_registry.py",
+  "entry": "show_class_registry",
+  "aba": "Registro",
+  "descricao": "Registro e controle de aulas.",
+  "min_sysava": "1.0"
+}

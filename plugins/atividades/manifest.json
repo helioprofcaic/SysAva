@@ -1,0 +1,10 @@
+{
+  "id": "atividades",
+  "nome": "Atividades Diárias",
+  "versao": "1.0.0",
+  "entrypoint": "daily_activities.py",
+  "entry": "show_daily_activities",
+  "aba": "Atividades",
+  "descricao": "Atividades e pontos diários.",
+  "min_sysava": "1.0"
+}

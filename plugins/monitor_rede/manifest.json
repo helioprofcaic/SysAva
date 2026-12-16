@@ -1,0 +1,10 @@
+{
+  "id": "monitor_rede",
+  "nome": "Monitor de Laboratório",
+  "versao": "1.0.0",
+  "entrypoint": "lab_monitor.py",
+  "entry": "show_lab_monitor",
+  "aba": "Monitor",
+  "descricao": "Monitoramento dos PCs do laboratório (radar, controle, ferramentas, tela).",
+  "min_sysava": "1.0"
+}

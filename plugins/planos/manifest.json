@@ -1,0 +1,10 @@
+{
+  "id": "planos",
+  "nome": "Planos de Aula",
+  "versao": "1.0.0",
+  "entrypoint": "gerar_planos_txt.py",
+  "entry": "show_planos_plugin",
+  "aba": "Planos",
+  "descricao": "Geração de planos de aula em TXT.",
+  "min_sysava": "1.0"
+}

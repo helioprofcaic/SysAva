@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=SysAva
+Comment=Plataforma de Ensino (Streamlit)
+Exec=bash -c "cd $HOME/SysAva && exec ./run.sh"
+Icon=utilities-terminal
+Terminal=true
+Categories=Education;Development;
+StartupNotify=false

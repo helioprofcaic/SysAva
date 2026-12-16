@@ -1,0 +1,10 @@
+{
+  "id": "grade",
+  "nome": "Grade Semanal",
+  "versao": "1.0.0",
+  "entrypoint": "grade_semanal.py",
+  "entry": "show_grade_semanal",
+  "aba": "Grade",
+  "descricao": "Grade horária semanal das turmas.",
+  "min_sysava": "1.0"
+}

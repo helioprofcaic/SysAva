@@ -232,6 +232,27 @@ Formato de ID: `IS-NNN`.
 | IS-198 | Aulas: status não ficava verde por quizzes duplicados (Microsserviços) | 🟢 | 2026-11-18 |
 | IS-199 | Bandeja do servidor: painel em janela de app e atalho SysAva Professor | 🟢 | 2026-11-18 |
 | IS-201 | Admin/Avaliações: importar do banco de questões ficava vazio no escopo Manual e "Sortear Novamente" não atualizava o seletor | 🟢 | 2026-11-19 |
+| IS-202 | Mobile: coleta e registro no iSeduc — I-A completa T1=T2=T3 e I-B lançada/atualizada em T1=T2=T3 (com Maria Clara em Licença) | 🟢 | 2026-11-19 |
+| IS-203 | DevOps: coleta somente leitura — portal sem nenhuma nota nas duas turmas; caderno só tem T1 da I-A | 🟡 | 2026-11-19 |
+| IS-204 | Instabilidade do portal: crash nativo em `arrow.dll` (pyarrow 25.0.0, GH-50471) + fila do waitress no monitor | 🟡 | 2026-11-19 |
+| IS-205 | Monitor: agenda automática de liberação de telas (17:30+) no plugin e no painel web | 🟢 | 2026-11-19 |
+| IS-206 | Caderno de Atividades - Florestan: 3 aulas de Recomposição (Lógica, Banco de Dados e Arquitetura) com as mesmas questões do simulado | 🟢 | 2026-11-26 |
+| IS-207 | DevOps: reconciliação da base local com o portal (raspagem) + 40 planos por turma; I-A retoma em 25/08 (após 24/08; 12/09 é especial) e I-B em 14/08 | 🟢 | 2026-12-01 |
+| IS-208 | Arquitetura de Microsserviços: seminários 36–40 (labs 33–35 mantidos) + 40 planos/turma, com 2 sábados na I-A (26/09, 24/10) e 1 na I-B (19/09); Manutenção fecha com os sábados 14/11 e 05/12 | 🟢 | 2026-12-01 |
+| IS-209 | Monitor: `lab_status.json` corrompido no PC01 zerava o painel (pings em HTTP 500); leitura auto-recuperável + fallback para a RAM e descoberta de peers por sub-rede | 🟢 | 2026-12-02 |
+| IS-210 | Plugin Streamlit: ação "Atualizar Bandeja do Aluno" faltava na lista do Controle (o painel web já tinha) | 🟢 | 2026-12-02 |
+| IS-211 | P.C. II: AV03 = NM3 do 3º tri composta pela planilha Alura (I-A 17, I-B 18 células) + piso AEE/Licença; fichas regeradas | 🟢 | 2026-12-09 |
+| IS-212 | Dashboard das fichas: `scripts/gerar_dashboard_fichas.py` lê os 16 PDFs → `rendimento_consolidado.json` + `rendimento_situacao.html` (turma/aluno × disciplina, verde/amarelo/vermelho) | 🟢 | 2026-12-09 |
+| IS-213 | Feira das Profissões (04/12): NM3 do 3º tri = 8 p/ participantes em Mentorias Tech II e I.A. (SysAva AV03 + portal); faltosos/lista negra = 0; **Manutenção de Sistemas pendente** | 🟢/🟡 | 2026-12-09 |
+| IS-214 | Arquitetura: 8 aulas na I-A registradas; I-B falhou (formulário de "Adicionar aula" não abre) — pendente investigar | 🟢/🔴 | 2026-12-09 |
+| IS-215 | Arquitetura NOTAS I-A (subject 7): NM1/NM2/NM3 nos 3 tri (0→2, ceil, lista negra=0, piso 6) + ficha I-A regerada; I-B pendente | 🟢 | 2026-12-09 |
+| IS-216 | Andressa: recuperação de Mobile (subject 5) RPT=8,0 nos 3 tri + ficha/painel regerados | 🟢 | 2026-12-09 |
+| IS-217 | PC II I-B AV03 (prova): ANA KAROLLINY e FERNANDO = NM3 10,0 (3º tri) + ficha I-B (errata removida) e painel | 🟢 | 2026-12-10 |
+| IS-218 | Comparativo de recuperações (Mentorias 1º tri): banco × RPT portal × caderno × student_grades → `data/fichas/html/recuperacoes_comparativo.{json,html}` | 🟢 | 2026-12-10 |
+| IS-219 | Plugin Notas: pontos do plugin Atividades não apareciam (cache de `load_json` de 10 min não era invalidado por escritas externas) | 🟢 | 2026-12-10 |
+| IS-220 | Manutenção de Sistemas: aulas 17–32 geradas via DeepSeek + 6 aulas da Feira (33–38) + avaliação "Outros" e N3=8 (T1/T2/T3) para 25 participantes | 🟢 | 2026-12-10 |
+| IS-221 | Export do Supabase 2026 (32 tabelas, 44.885 linhas) + validação round-trip + limpeza das 3 tabelas legadas vazias (`qualitative_points`, `grade_milestones`, `user_reminders`) | 🟢 | 2026-12-11 |
+| IS-222 | Isadora (I-B): NM registradas (provas 15/12 + 0→4) nos 3 tri e RPT de POO (10) nos 3 tri; PE (9) bloqueado pelo portal (RPT disabled) | 🟢 | 2026-12-15 |
 | IS-223 | Importação/exportação de cadastros prof_iseduc ↔ SysAva (admin + CLI dry-run/apply + serviço idempotente) | 🟢 | 2026-12-15 |
 
 ---
@@ -7530,6 +7551,875 @@ novo sorteio diretamente no estado do seletor antes do `st.rerun()`.
 4. Alternar entre Automático/Manual e alterar o intervalo: o seletor deve ser
    recriado com questões do novo escopo (nunca vazio sem motivo).
 5. Importar: as questões escolhidas devem aparecer em "Questões cadastradas".
+
+---
+
+## IS-202 — Mobile: coleta e avaliação do registro das notas no iSeduc 🟢
+
+**Pedido:** coletar as notas de **Programação para Dispositivos Móveis**
+(`subject_id=5`) e avaliar como elas estão registradas no iSeduc.
+
+**Coleta (somente leitura, 19/11/2026 08:54/08:55):**
+
+```bat
+.sysenv\Scripts\python.exe -u apps\bots\grade_scraper.py ^
+    --turma-id 1 --disciplina-id 5 --trimestres 1 2 3 ^
+    --out data\logs\investigacao_mobile_IA.json
+.sysenv\Scripts\python.exe -u apps\bots\grade_scraper.py ^
+    --turma-id 2 --disciplina-id 5 --trimestres 1 2 3 ^
+    --out data\logs\investigacao_mobile_IB.json
+```
+
+Comparação feita com `core.comparar_portal_vs_caderno`
+(`data\logs\mobile_notas_comparativo.csv`; caderno em
+`data\logs\mobile_notas_caderno.csv`).
+
+**I-A (turma 1) — registro completo:** 18 alunos aparecem na tabela de notas
+(LUARA com células vazias) e **T1 = T2 = T3 em 18/18**, como no IS-190.
+Divergências com o caderno são só de arredondamento do portal (1 casa):
+ANTONIO 8,2×8,23; DANIELI 4×3,7; JULIA 9,5×9,51; MARIA VITÓRIA 8,1×8,09;
+YARA 8,6×8,64; e o **piso AEE** já aplicado no portal (CLEISON NM3 6×3;
+PEDRO NM2 6×0 e NM3 6×3). Fora da tabela: ALUNO TESTE e FABIANO
+(*Fora do portal*), GUILHERME/LUARA (*Transferido*) e **FRANCISCO JOEL**, que
+está no caderno com NM1/NM2 0 e NM3 2,4 mas **não existe no portal** — o status
+dele na ⚙️ Config está **Normal** (deveria ser *Fora do portal*). YASMIN
+(*Zero sempre*) está zerada.
+
+**I-B (turma 2) — nada lançado:** os 20 alunos aparecem na tabela, mas
+**todas as células de T1/T2/T3 estão vazias** (0 notas no portal). O caderno
+tem T1 para 17 alunos (GUSTAVO/ISADORA/JANAYRA são *Zero sempre*) e T2/T3
+zerados localmente, por isso a comparação aponta **Falta no portal** apenas
+no T1.
+
+**Execução (19/11/2026):**
+- **FRANCISCO JOEL** (`64617706879`) reclassificado na ⚙️ Config como
+  **Fora do portal** (estava *Normal* sem existir no portal).
+- **I-B — T1 lançado** a partir do caderno com dry-run + simulação + real:
+  20/20 alunos; *Zero sempre* (GUSTAVO/ISADORA/JANAYRA) com 0,0; piso 6 da
+  Licença aplicado a **MARIA ALICE** (`6/6/6`); NM2/NM3 vazios pulados.
+- **I-B — replicação real T1 → T2/T3**: conferência pós-F5 em cada destino,
+  **20/20 iguais ao T1** (T1=T2=T3).
+- **Reverificação** (somente leitura): I-A **18/18** e I-B **20/20** com
+  T1=T2=T3. As divergências restantes no T1 são arredondamento do portal
+  (1 casa) e o piso da MARIA ALICE (NM2 6×0, NM3 6×3).
+
+**2ª passada — caderno fechado (19/11, 09:47 → 10:05):**
+- O caderno foi atualizado às 09:47: entraram os NM2 que faltavam (**ANA
+  KAROLLINY 10, CARLA 9, ERASMO 9, FERNANDO 10, JOSÉ ISAC 9, JUNIO 5**) e
+  vários NM3 foram recalculados.
+- **MARIA CLARA DOS SANTOS RODRIGUES DE SOUZA** (`71333144806`) classificada
+  como **Licença** na ⚙️ Config (atestado — sintomas de depressão; piso 6
+  em todas as disciplinas/trimestres).
+- **T1 reenviado** (dry-run → real, 20/20): NM2 vazios preenchidos, NM3
+  atualizados e MARIA CLARA `6/6/6` (piso da Licença).
+- **T1 → T2/T3 replicado** com conferência pós-F5: 20/20 iguais em cada
+  destino.
+- **Reverificação:** I-B **T1=T2=T3 em 20/20**; T1 sem *Falta no portal*;
+  restam só arredondamentos de 1 casa e o piso de MARIA ALICE/MARIA CLARA.
+  (O caderno continua só com T1; o comparativo marca T2/T3 como *Só no
+  portal*, esperado.)
+
+- **Ficha de Rendimento da I-B salva** em 10:17 via
+  `scripts/baixar_ficha_rendimento.py` (`--turma-code 314114
+  --disciplina-id 5`). PDF conferido: disciplina/turma corretas,
+  **ERASMO 6/9/7,8**, **MARIA CLARA 6/6/6** e **MARIA ALICE 6/6/6**
+  (a primeira tentativa perdeu a sessão do Chrome; a segunda baixou).
+
+**Pendente:** avaliar trazer o T2/T3 do portal para o caderno da I-A; a
+Licença da MARIA CLARA é global e vale para os próximos envios de todas as
+disciplinas.
+
+**Arquivos:** `data/logs/investigacao_mobile_IA.json`,
+`data/logs/investigacao_mobile_IB.json`,
+`data/logs/mobile_notas_caderno.csv`,
+`data/logs/mobile_notas_comparativo.csv` (não versionados),
+`data/fichas/2ª SÉRIE - Turma I-B (Técnico DS)_PROGRAMAÇÃO PARA DISPOSITIVOS MÓVEIS.pdf`,
+este registro.
+
+**Como validar:** app 8511 → aba **🔍 Investigação iSeduc** → Mobile I-A e
+I-B, trimestres 1–3.
+
+---
+
+## IS-203 — DevOps: coleta e avaliação das notas no iSeduc 🟡
+
+**Pedido:** ver as notas de **Introdução ao Ecossistema DevOps**
+(`subject_id=9`) e o que está registrado no portal.
+
+**Coleta (somente leitura, 19/11/2026 09:18/09:19):**
+
+```bat
+.sysenv\Scripts\python.exe -u apps\bots\grade_scraper.py ^
+    --turma-id 1 --disciplina-id 9 --trimestres 1 2 3 ^
+    --out data\logs\investigacao_devops_IA.json
+.sysenv\Scripts\python.exe -u apps\bots\grade_scraper.py ^
+    --turma-id 2 --disciplina-id 9 --trimestres 1 2 3 ^
+    --out data\logs\investigacao_devops_IB.json
+```
+
+**I-A (turma 1) — portal vazio:** 18 alunos listados, mas **NM1/NM2/NM3
+vazios em T1, T2 e T3** (nenhuma nota registrada). No caderno o T1 está
+preenchido: payload de **17 alunos** (saem os bloqueados/transferidos/fora e
+entram os zeros do *Zero sempre*), com **piso AEE** em CLEISON e PEDRO
+(`6/6/6`) e YASMIN `0/0/0`. Comparação: 16 *Falta no portal* + 2 *Só no
+caderno* (FRANCISCO JOEL e ALUNO TESTE, ambos já *Fora do portal*); T2/T3 sem
+dado.
+
+**I-B (turma 2) — sem nada nos dois lados:** 20 alunos no portal, todas as
+células vazias em T1/T2/T3, e o **caderno nem tem o bloco de DevOps** para a
+turma (`subjects["9"]` ausente). Não há o que lançar até as notas existirem no
+plugin/caderno.
+
+**Nada foi escrito no portal.** Relatórios em
+`data/logs/investigacao_devops_IA.json`,
+`data/logs/investigacao_devops_IB.json`,
+`data/logs/devops_notas_comparativo.csv` (não versionados).
+
+**Pendente:** lançar o T1 da I-A (dry-run → simulação → real) quando o caderno
+estiver fechado e registrar as notas da I-B no plugin antes de enviar.
+
+**Como validar:** app 8511 → aba **🔍 Investigação iSeduc** → DevOps I-A e
+I-B, trimestres 1–3.
+
+---
+
+## IS-204 — Instabilidade do portal: crash nativo em `arrow.dll` + fila do waitress 🟡
+
+**Sintoma:** SysAva "instável" em 19/11 — o portal principal caiu e foi
+reaberto pelo menos três vezes (processos iniciados 07:41, 08:26 e 09:32).
+
+**Evidência (Log de Eventos do Windows, Application/1000):**
+
+| Hora | Processo | Módulo | Código | Offset |
+| ---- | -------- | ------ | ------ | ------ |
+| 19/11 08:25:34 | `python.exe` 3.11.9 | `pyarrow\arrow.dll` | `c0000005` | `0xb82517` |
+| 19/11 09:29:25 | `python.exe` 3.11.9 | `pyarrow\arrow.dll` | `c0000005` | `0xb82517` |
+
+O mesmo bucket (`e1967e8f…`) e o mesmo offset aparecem em **09/09, 24/09,
+13/10, 27/10, 13/11, 16/11 e 17/11** — é um crash nativo determinístico, não
+uma exceção Python. Os dois processos tinham ~45–60 min de vida (início
+07:41:48 → crash 08:25; início 08:26:35 → crash 09:29).
+
+**Causa raiz:** `pyarrow==25.0.0` tem o bug **GH-50471** — SIGSEGV no
+`mimalloc mi_thread_init` quando o `libarrow` é carregado pela primeira vez
+numa thread secundária que termina (exatamente o modelo do Streamlit, que
+executa o script em worker threads). Corrigido no **25.0.1** (release notes
+de 10/08/2026).
+
+**Ações:**
+- `requirements.txt`: pinado `pyarrow==25.0.1`.
+- **Instalado em 19/11 09:47**: portal parado, `pip install --upgrade
+  pyarrow==25.0.1` (25.0.0 desinstalado) e portal reiniciado às 09:48
+  (`streamlit run app.py --server.port 8501`, endereço `0.0.0.0`,
+  `FORCE_LOCAL_MODE=1`). Health `200 ok` e smoke test no navegador
+  headless: título **SysAva**, tela de login, **0 erros de console** e
+  **0 requisições falhas**.
+- `app.py`: `faulthandler` habilitado (uma vez por processo) gravando o stack
+  de todas as threads em `data/logs/portal_crash.log` — se voltar a cair,
+  o log aponta a página/thread exata.
+- Monitor (`data/repo/plugins/monitor/lab_receiver.py`, runtime não
+  versionado): `waitress` com `threads=16` / `connection_limit=300` /
+  `channel_timeout=30` (o padrão de 4 threads estourou a fila em 94 e parou
+  de aceitar conexões em 18/11) e `_write_status_unlocked` com **retry** no
+  `os.replace` (o `WinError 5` em `lab_status.json.tmp` ocorre quando o
+  Streamlit está lendo o arquivo no mesmo instante). **Efeito no próximo
+  reinício do receiver** — o processo atual (PID 14304) ainda roda o código
+  antigo.
+
+**Pendentes:** reiniciar o receiver para aplicar o waitress/retry; avaliar os
+timeouts de propagação para o peer `192.168.10.191` (offline em 18–19/11);
+acompanhar o portal por alguns dias (se cair, ver
+`data/logs/portal_crash.log` e o Event Viewer — não deve mais gerar
+`AppCrash_python.exe` com `arrow.dll`).
+
+---
+
+## IS-205 — Monitor: agenda automática de liberação de telas 🟢
+
+**Pedido:** liberar as telas do laboratório sozinho a partir das **17:30**,
+inclusive quando os PCs forem ligados depois desse horário.
+
+**Solução:** agenda configurável (ativo, início/fim e dias da semana) em
+**Ferramentas → ⏰ Agenda de liberação de telas** no plugin Streamlit e em
+**Ferramentas → Tela** no painel web do receiver.
+
+**Como funciona:**
+- Config em `data/repo/plugins/monitor/agenda_telas.json` (`ativo`, `inicio`,
+  `fim`, `dias` e `updated_at`). Padrão **17:30–23:00**, todos os dias.
+- `run_agenda_telas` (thread do receiver) checa a cada ~20 s. Roda no
+  servidor **primário** (`current_role()`), evitando comando duplicado nos
+  peers; se o primário ainda for uma versão antiga (sem `agenda_tela` no
+  `/api/peer/state`), o **assistente assume** para o recurso não ficar parado.
+  Usa `merged_machines()` + `dispatch_commands`, então alcança também as
+  máquinas do peer.
+- Cada PC é liberado **uma vez por dia** dentro da janela
+  (`agenda_telas_state.json`). PC que liga às 18:00 entra na checagem seguinte
+  e é liberado, pois o comando é reenviado para quem ainda não está no estado
+  do dia. Reativar o bloqueio manualmente no mesmo dia **não** é desfeito.
+- O comando enviado é o mesmo `Liberar Telas (desativar bloqueio)` com
+  `minutos` até o fim da janela; o agente grava `tela_liberada.json` e a tela
+  fecha sozinha (nenhuma alteração é necessária no agente).
+- A config é replicada entre notebook/PC01 via `/api/peer/state`
+  (`agenda_tela`); cada receptor adota a versão com `updated_at` mais novo, sem
+  ping-pong. API para o plugin: `GET/POST /api/agenda_telas` com
+  `X-SysAva-Token`.
+
+**Arquivos:** `data/repo/plugins/monitor/lab_receiver.py` (runtime não
+versionado), `plugins/monitor_rede/lab_monitor.py`, `AGENTS.md`,
+`plugins/monitor_rede/README.md`.
+
+**Como validar:**
+1. Reinicie o receiver (para carregar a thread e as rotas novas).
+2. No plugin ou no painel web, ative a agenda para um horário próximo.
+3. Deixe um PC desligado e ligue-o dentro da janela: ele aparece no radar e,
+   em até ~30 s, a tela fecha sozinha.
+4. Clique em **Reativar bloqueio** em um PC e confirme que a agenda não o
+   libera de novo no mesmo dia.
+5. Opcional: `GET /api/agenda_telas` com o token local deve devolver a config e
+   `dentro_janela`.
+
+---
+
+## IS-206 — Caderno de Atividades - Florestan: 3 aulas de Recomposição com o simulado 🟢
+
+**Pedido:** gerar três aulas na disciplina **Caderno de Atividades - Florestan**
+(`subject_id=35`, ligada às turmas I-A e I-B de DS) para os componentes cobrados
+na **Recomposição** de `data/repo/RECOMPOSIÇÃO/`, usando **as mesmas questões**
+do simulado (1ª Série 2026 — Desenvolvimento de Sistemas).
+
+**Componentes e aulas criadas:**
+
+| Aula | Componente | Questões do simulado | Lesson | Quiz |
+| ---- | ---------- | -------------------- | ------ | ---- |
+| 11 | Lógica e Programação Estruturada | 1–10 | 1105 | 899 |
+| 12 | Modelagem de Banco de Dados | 11–20 | 1106 | 900 |
+| 13 | Arquitetura de Computadores e Infraestrutura de TI | 21–30 | 1107 | 901 |
+
+**Gabaritos (idênticos ao gabarito oficial):**
+- Aula 11: `B B C B B B B B B B`
+- Aula 12: `B B A B B C C B A B`
+- Aula 13: `B B B B C B A A B B`
+
+**Como foi feito:** cada aula tem conteúdo de revisão (teoria, tabelas e
+exemplos), o bloco com as 10 questões do simulado (5 alternativas cada) e um
+quiz interativo. O quiz foi gravado direto pela API (`create_quiz` +
+`create_quiz_question`) a partir de dados estruturados — o parser de texto
+manglingava a questão 6 de Arquitetura (a palavra "resposta" no enunciado
+acionava o ramo de gabarito do `seed_lessons.process_quiz_content`).
+
+**Arquivos:** `scripts/seed_recomposicao_florestan.py` (novo, idempotente;
+`--apply` grava no Supabase), `docs/ISSUES_LOCAIS.md`.
+
+**Como validar:**
+1. `python scripts/seed_recomposicao_florestan.py` (dry-run) — mostra 3 aulas e
+   10 questões cada.
+2. No app principal, abrir a disciplina **Caderno de Atividades - Florestan**:
+   Aulas 11, 12 e 13 aparecem no fim da lista.
+3. Abrir o quiz de cada aula: 10 questões com 5 alternativas; o gabarito bate
+   com o simulado.
+4. Reexecutar com `--apply`: o upsert atualiza as aulas e recria o quiz sem
+   duplicar (mesmos IDs/títulos).
+
+---
+
+## IS-207 — DevOps: 40 planos por turma na sequência da Mobile + Aula 01 no iSeduc 🟢
+
+**Pedido:** viabilizar o registro das aulas de **INTRODUÇÃO AO ECOSSISTEMA
+DEVops** no iSeduc. A **Aula 01** ocorre na sequência da última aula de
+**PROGRAMAÇÃO PARA DISPOSITIVOS MÓVEIS** (subject 5) de cada turma.
+
+**Diagnóstico (após reconciliar a base local com o portal):**
+- `historico_aulas` estava **defasado/sujo**: o `sync_mobile_historico.py` havia
+  importado registros "Aguardando confirmação" como se fossem aula dada (ex.:
+  Mobile da I-B em 13–27/07) e faltavam as aulas de sábado letivo da I-A.
+  Corrigido com `apps/bots/bot_raspagem.py --reconciliar` (portal = fonte de
+  verdade): **0 faltantes, 0 órfãs**, 5 linhas de "Aula Excluída" removidas.
+- Conteúdo existe no Supabase: **subject 9** (I-A) e **subject 41** (I-B),
+  aulas 1–40.
+- **Última Mobile (fluxo contínuo)**: I-A `24/08/2026 09:30` — a aula de
+  `12/09/2026` é **especial (avulsa)**, não interrompe a sequência; I-B
+  `13/08/2026 14:30`.
+- Frequência real de DevOps (cesta base): I-A 10 dias (subject 9), I-B 9 dias
+  (subject 41), ambos em 26/10–13/11.
+
+**Solução:** novo script `scripts/gerar_planos_devops_iseduc.py`
+(`--apply` grava) que:
+1. Percorre os slots "Disc.Tec." da grade vigente **após** a última Mobile,
+   pulando fins de semana/feriados, até 40 aulas (carga 40h).
+2. Busca o conteúdo no **Supabase** (I-A subject 9, I-B subject 41; ignora
+   `arquivada`, menor id).
+3. Rateia a frequência real pela **cesta** (`core.cesta`) com o peso
+   "Disc.Tec." por dia/semana até 40 chamadas.
+4. Grava os `.txt` em `aulas/pendentes/` e faz upsert em `planejamento` com
+   `DISCIPLINA_ID=9` (o card do portal tem o mesmo nome nas duas turmas e o
+   subject 41 não existe no SQLite local do robô).
+
+**Sequência gerada (após a última Mobile):**
+| Turma | Aula 01 | Aula 40 | Status |
+| ----- | ------- | ------- | ------ |
+| 309197 (I-A) | 25/08/2026 07:10 | 30/09/2026 07:10 | Aula 01 registrada; 39 em `pendentes` |
+| 314114 (I-B) | 14/08/2026 09:30 | 21/09/2026 14:30 | Aula 01 registrada; 39 em `pendentes` |
+
+> A I-A **retoma no 25/08** (dia imediatamente após a última Mobile contínua,
+> 24/08). O gerador usa `cutoff_override=("2026-08-24","09:30")` para não ser
+> deslocado pela aula especial de 12/09. Sem buracos — todo slot "Disc.Tec." é
+> aproveitado.
+>
+> Horário da **Sexta da I-B**: o portal usa **09:30–10:30** (a grade ainda
+> registra 08:10). O gerador agora força 09:30 nas sextas da I-B.
+
+> **Fechamento do ano (com até 4 aulas por sábado letivo):** capacidade livre
+> por janela, já descontando os slots ocupados pelo DevOps:
+>
+> | Turma | Arquitetura (26/09–06/11) | Manutenção (09/11–14/12) |
+> | ----- | ------------------------- | ------------------------ |
+> | I-A | 32 úteis + 8 sáb = **40/40** (sem folga) | 34 + 8 = **42/40** (+2) |
+> | I-B | 36 + 8 = **44/40** (+4) | 39 + 8 = **47/40** (+7) |
+>
+> Conclusão: **fecha** nas duas turmas. Atenção à I-A/Arquitetura, que está no
+> **limite exato (40)** — depende de usar os sábados letivos **26/09 e 24/10**
+> (4 aulas cada). Para dar folga, dá para antecipar DevOps da I-A nos sábados
+> letivos livres **19/09 e 26/09** (até 4 cada), liberando dias úteis.
+
+**Arquivos:** `scripts/gerar_planos_devops_iseduc.py` (novo, aceita `--turma`),
+`aulas/pendentes/` (39 I-A + 39 I-B), `aulas/registradas/`
+(`plano_309197_9_2026-08-25_0710.txt` e `plano_314114_9_2026-08-14_0930.txt`),
+`planejamento` (40+40), `data/logs/raspagem_20261201_211645.json`.
+
+**Como validar:**
+1. `python scripts/gerar_planos_devops_iseduc.py` (dry-run): I-A começa 25/08 e
+   I-B 14/08, 40 aulas cada.
+2. Conferir `historico_aulas` (Mobile I-A 40, última contínua 24/08 — 12/09 é
+   especial; I-B 40, última 13/08) e Fundamentos 40 nas duas turmas.
+3. No portal, confirmar as Aulas 01 (I-A 25/08 07:10 e I-B 14/08 09:30).
+
+> **Registro em lote (2026-12-01/02/05) — CONCLUÍDO:** DevOps **40/40 nas duas
+> turmas** registradas via `registrar_aulas.py` (Aulas 02–10, 11–15, 16–20,
+> 21–25, 26–30 e 31–40). 0 restantes em `pendentes`. DevOps **sem aulas em
+> sábado letivo** (conclui em dias úteis). O Chrome oscilou em alguns lotes
+> (crash/`target detached`) e foi refeito em retries; no fim fechou 100%.
+
+---
+
+## IS-208 — Arquitetura de Microsserviços: 35 planos por turma após o DevOps 🟡
+
+**Pedido:** gerar os planos de **ARQUITETURA DE MICROSSERVIÇOS** (subject 7),
+após o DevOps, com frequência coletada dos dias reais e lista negra.
+
+**Diagnóstico:**
+- Conteúdo no Supabase: **35 aulas** (1–35); **faltam 36–40**.
+- Frequência real (subject 7): **I-A 7 dias** (16/11–01/12), **I-B 4 dias**
+  (16/11–30/11).
+- Último slot de DevOps planejado: I-A `30/09 07:10`, I-B `21/09 14:30`.
+
+**Solução:** `scripts/gerar_planos_arquitetura_iseduc.py` (`--apply` grava):
+1. Começa no primeiro slot "Disc.Tec." após o DevOps de cada turma, só dias
+   úteis, sem buracos, pulando feriados.
+2. Busca o conteúdo no Supabase (subject 7), para no último número consecutivo
+   (1..35).
+3. Frequência pela **cesta** (`core.cesta`) rateando os dias reais e
+   **completando até a carga**; lista negra sempre **Falta**.
+4. Grava `.txt` em `aulas/pendentes/` e upsert em `planejamento`
+   (`DISCIPLINA_ID=7`).
+
+**Sequência:**
+| Turma | Aula 01 | Aula 35 | Planos |
+| ----- | ------- | ------- | ------ |
+| I-A 309197 | 30/09/2026 08:10 | 04/11/2026 11:30 | 35 |
+| I-B 314114 | 21/09/2026 15:50 | 29/10/2026 09:30 | 35 |
+
+**Pendente:** _(resolvido)_ As **aulas 36–40** foram criadas como **seminários**
+(`scripts/seed_arquitetura_seminarios.py`, lessons 1108–1112, sem quiz),
+mantendo os laboratórios 33–35. O subject 7 passou a ter 40 aulas e os planos
+foram regerados para **40 por turma**, distribuindo os **sábados letivos** livres
+(entre 12/09 e 14/11): **2 na I-A (26/09 e 24/10)** e **1 na I-B (19/09)**,
+até 2 aulas por sábado:
+
+| Turma | Aula 01 | Aula 40 | Sábados |
+| ----- | ------- | ------- | ------- |
+| I-A 309197 | 26/09/2026 07:10 (sáb) | 06/11/2026 07:10 | 26/09 (1) + 24/10 (2) |
+| I-B 314114 | 19/09/2026 07:10 (sáb) | 05/11/2026 07:10 | 19/09 (2) |
+
+> Como o professor tem aula todo dia, ele registra aulas em **todos** os sábados
+> letivos; os 3 iniciais (19/09, 26/09, 24/10) ficam cobertos por Arquitetura.
+>
+> **Manutenção** (depois da Arquitetura, até 14/12, inclui sábados 14/11 e
+> 05/12): I-A **38 úteis + 8 = 46/40**; I-B **44 + 8 = 52/40**.
+
+**Arquivos:** `scripts/gerar_planos_arquitetura_iseduc.py` (sábados por turma),
+`scripts/seed_arquitetura_seminarios.py` (novos), `aulas/pendentes/`
+(40+40 de Arquitetura), `planejamento` (40+40).
+
+**Como validar:**
+1. Aulas → Arquitetura de Microsserviços: Aulas 36–40 como seminários (roteiro,
+   temas, debate, rubrica) e 33–35 mantidos.
+2. `python scripts/gerar_planos_arquitetura_iseduc.py` (dry-run): I-A com
+   sábados 26/09 e 24/10; I-B com 19/09.
+3. Conferir a chamada de Aula 01 (I-A 10P/10F, I-B 9P/11F) e a lista negra como
+   Falta.
+
+---
+
+## IS-209 — Monitor/PC01: painel zerado por `lab_status.json` corrompido 🟢
+
+**Sintoma (2026-12-02):** o painel em `http://100.92.89.85:5000/` mostrava
+**TOTAL MÁQUINAS = 0**, mas `/api/status` no mesmo PC01 devolvia 9 máquinas com
+`last_seen` de poucos segundos. `/health` também informava `machines_connected:
+0`; um `POST /ping` de teste respondia **HTTP 500**.
+
+**Diagnóstico:** as máquinas estavam vivas na RAM (`LIVE_CACHE`), mas a
+persistência em `C:\Local\servidor_sysava\lab_status.json` estava corrompida.
+`_read_status_unlocked()` fazia `json.loads` direto; o erro estourava dentro de
+`_mutate_status` (o `/ping` não capturava `JSONDecodeError`), então:
+- todo ping virava 500 e nada era gravado;
+- `load_data()` engolia o erro e devolvia `{}`, o que zerava o painel e o
+  `/health`;
+- `/api/status` continuava mostrando dados porque lê a RAM.
+
+Além disso, o PC01 só tinha o peer antigo `192.168.10.222`; o broadcast UDP
+global saía por uma única interface (LAN/Tailscale) e ele não descobria o
+notebook, deixando de fora as máquinas que reportavam ao notebook.
+
+**Solução (`data/repo/plugins/monitor/lab_receiver.py`):**
+1. `_read_status_unlocked()` agora captura JSON inválido/raiz não-objeto, move
+   o arquivo para `lab_status.json.corrupt-<data>` e recomeça vazio — o próximo
+   ping regrava um arquivo válido (auto-recuperação).
+2. Novo `_local_machines()` une o arquivo persistido com o `LIVE_CACHE` (a RAM
+   vence quando é mais nova). Painel, `/health`, `/api/peer/state` e o roteamento
+   de comandos passaram a usá-lo, então uma falha de gravação não zera mais a
+   tela.
+3. `run_peer_discovery()` passou a anunciar também nas sub-redes
+   (`x.x.x.255`, `192.168.10.255`, `192.168.11.255`), não só no broadcast
+   global, para o PC01 achar o notebook mesmo com várias interfaces.
+
+**Pré-requisito do SMB (confirmado na prática):** com conta admin **local** que
+não é a embutida `Administrador` (ex.: `Suporte`), o Windows bloqueia
+`\\PC01LAB02\C$` com **erro 5** até aplicar, uma única vez **no PC01**:
+`LocalAccountTokenFilterPolicy=1` em
+`HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System` e reiniciar o
+`LanmanServer`. Sem isso o `reparo_smb.py` autentica mas não abre o `C$`; com a
+política, funciona. O script avisa disso no `--help`, no `--dry-run` e no erro 5.
+
+**Arquivos:** `data/repo/plugins/monitor/lab_receiver.py` (runtime servido no
+`servidor.zip`), `plugins/monitor_rede/reparo_smb.py` +
+`plugins/monitor_rede/reparo_smb.bat` (reparo remoto via SMB),
+`tests/test_lab_receiver_status.py` e `tests/test_reparo_smb.py` (regressão),
+este registro.
+
+**Como validar:**
+0. `python -m pytest tests/test_lab_receiver_status.py tests/test_reparo_smb.py -q`
+   (JSON corrompido vira `.corrupt-*`, a RAM vence o arquivo, mapeamento UNC e
+   leitura dos erros SMB).
+0b. Prévia da interface: `reparo_smb.bat --demo`; plano sem alterar nada:
+   `reparo_smb.bat --dry-run`.
+1. Atualizar o PC01 com o pacote novo deste notebook e reiniciar:
+   `ATUALIZAR_PC01.bat http://192.168.10.202:5000` (ou IP Tailscale do
+   notebook). O ZIP servido já contém a correção.
+2. `curl http://127.0.0.1:5000/health` no PC01 deve mostrar
+   `machines_connected > 0` (não mais 0 com máquinas online).
+3. `POST /ping` de um agente/PC deve voltar 200; se havia arquivo corrompido,
+   deve aparecer `lab_status.json.corrupt-*` e o painel volta a listar os PCs.
+4. Sem reiniciar o código antigo, a correção imediata é fechar o receiver,
+   apagar `C:\Local\servidor_sysava\lab_status.json` (+ `.tmp`/`.lock`) e abrir
+   de novo: o primeiro ping recria o arquivo.
+
+---
+
+## IS-210 — Plugin Streamlit: faltava "Atualizar Bandeja do Aluno" no Controle 🟢
+
+**Sintoma:** no painel web (Flask) a ação aparece em **Controle → Avisos e
+aula → Atualizar Bandeja do Aluno**, mas no plugin Streamlit do SysAva ela não
+estava na lista de ações do Controle.
+
+**Solução:** incluída a ação `Atualizar Bandeja do Aluno` em `ACOES_CONTROLE`
+do plugin (`plugins/monitor_rede/lab_monitor.py`). O receiver web e o agente
+(build 20) já suportavam o comando (`_instalar_bandeja_aluno`, que baixa
+`tray_aluno.*` + logo e reinicia a instância antiga).
+
+**Arquivos:** `plugins/monitor_rede/lab_monitor.py`, este registro.
+
+**Como validar:** abrir SysAva → Plugins → Monitor → Controle; a ação deve
+aparecer na lista; marcar um PC e executar; conferir `last_result` do PC com
+`ok: bandeja do aluno instalada (...)` e a bandeja nova em execução.
+
+---
+
+## IS-211 - P.C. II: AV03 = NM3 do 3º trimestre pela planilha Alura 🟢
+
+**Contexto:** o 3º trimestre de Pensamento Computacional II (subject 1) já tinha
+NM1/NM2 no portal, mas **NM3 em branco**. O CSV
+`data/fichas/Alura Start - SEDUC Piaui - Planilhas_PC_II.csv` (planilha Alura)
+traz uma `Nota` (0/8/9/10) por aluno; pedido do professor: compor a **AV03 =
+NM3 do 3º tri** com essas notas.
+
+**Mapeamento:** a coluna `Turma` do CSV está errada (marca todos como I-A). Usei
+a matrícula (caderno `student_scores.json`) + o roster das **fichas do portal**
+para separar I-A (18) e I-B (20). Casamentos: 3 do CSV não estão no roster do
+P.C. II (FABIANO, FRANCISCO JOEL, GUILHERME — *Fora do portal*/Transferido) e
+FRANCISCA KAIANE/MARIELLY não têm RA; na I-B, FERNANDO/GUSTAVO/MARIA CLARA
+Rodrigues não aparecem na planilha (mantidos como estavam).
+
+**Execução:** payloads `data/logs/PCII_t3_I-A_NM3_AV03_payload.json` (17 envios;
+LUARA transferida/bloqueada) e `PCII_t3_I-B_NM3_AV03_payload.json` (18 envios).
+Lançados com `bot_lancar_notas.py --turma-id 1|2 --disciplina-id 1 --trimestre 3
+--alvos NM3 --payload ...` (`--payload` não aplica piso automaticamente, então o
+**piso AEE/Licença 6,0** foi gravado no próprio payload: CLEISON, PEDRO,
+MARIA CRYSTHIELY (AEE), MARIA ALICE e MARIA CLARA R. (Licença)). Zeros enviados
+conforme decido. No 1º lançamento a I-B **não persistiu** (ficha saiu em branco);
+relancei a I-B e a releitura após F5 confirmou os 18 valores — inclusive os 3 que
+concluíram depois (CARLA, JOSÉ ISAC, ROMULO = 10 na 2ª versão do CSV).
+
+**Verificação:** fichas regeradas (`--preset pensamento-computacional`, novo
+preset em `scripts/baixar_ficha_rendimento.py`); NM3 do 3º tri confere nas duas
+turmas (I-A 17/18 com LUARA em branco; I-B 18 valores + FERNANDO 6,0 e GUSTAVO
+0,0 preexistentes).
+
+**Arquivos:** `data/logs/PCII_t3_*_NM3_AV03_payload.json`,
+`scripts/baixar_ficha_rendimento.py` (preset), `data/fichas/*PENSAMENTO
+COMPUTACIONAL II.pdf`, `apps/ISSUES.md`.
+
+**Como validar:** iSeduc → Notas → PENSAMENTO COMPUTACIONAL II (I-A/I-B) → 3º
+trimestre → NM3; abrir as fichas em `data/fichas/`.
+
+---
+
+## IS-212 - Dashboard das fichas de rendimento (situação das turmas) 🟢
+
+**Contexto:** o professor pediu para tabular todas as fichas (PDF) de
+`data/fichas/` e ter uma página + JSON com a situação da turma e de cada aluno,
+com notas em **verde (≥6)**, **amarelo (4–5,9)** e **vermelho (<4)**.
+
+**Solução:** `scripts/gerar_dashboard_fichas.py`:
+- Lê as **16 fichas** (`2*S*RIE*.pdf`) por coordenadas (o nome fica ~1px acima
+  dos números; agrupa por faixa vertical) no layout do iSeduc de 27 colunas
+  (NM1–NM3/MT/RPT/MTF por trimestre + MA/MAF/TGF/RF). Mapeia nome→RA pelo
+  caderno (`student_scores.json`).
+- Grava `data/fichas/rendimento_consolidado.json` (turma → disciplina → alunos
+  com T1/T2/T3 + MA/MAF/TGF/RF) e `data/fichas/rendimento_situacao.html`
+  (página **self-contained**, abre por `file://`, dados embutidos).
+- Página: seletor de turma (I-A/I-B) e disciplina, busca por aluno, KPIs
+  (alunos, média, % verde/amarelo/vermelho, aprovação), matriz
+  **alunos × disciplinas** colorida (nota final por disciplina = MAF, senão
+  média dos MTF) e tabela de detalhe por disciplina (NM/MTF por trimestre + MAF).
+- **Recuperação (RPT):** o `MTF` já vem pós-recuperação (RPT substitui a MT),
+  então as cores já refletem a recuperação; a página marca **↻** nas células com
+  RPT, mostra o `↻ RPT xx` no detalhe (tooltip MT/RPT/MTF) e traz uma tabela
+  **Recuperações** (aluno, trimestre, MT antes → RPT → MTF final). Ex.: I-A
+  ANDRESSA UI/UX 1º `5,0 → 10,0`; Mentorias `4,7 → 9,0`; Web FE `4,4 → 10,0`.
+- Fichas antigas podem não refletir recuperação lançada depois: as de **POO**
+  (17/11) foram rebaixadas em 09/12 e a EVANIELLY passou de `3,7` (vermelho)
+  para **`8,0`** nos três trimestres (novo preset `poo` em
+  `baixar_ficha_rendimento.py`). Total de recuperações no painel: **32**.
+- **Aprovados / Pendentes (por turma):** novas seções. **Aprovado** = todas as
+  disciplinas avaliadas ≥ 6,0 (MAF, senão média dos MTF); **Pendente** = alguma
+  disciplina < 6,0 ou sem nota (lista as pendências). Transferidos / fora do
+  portal não entram (status no JSON). I-A: 12 aprovados / 5 pendentes; I-B: 5 / 15.
+- **Disciplinas ainda SEM NOTA:** **Arquitetura de Microsserviços** e
+  **Manutenção de Sistemas** entram no painel como placeholders vazios
+  (`sem_nota`), então **não há aprovação global** enquanto faltarem essas notas —
+  a seção Aprovados exibe um aviso e lista os "aptos nas disciplinas já lançadas".
+
+**Verificação:** browser QA (headless) — 0 erros de console/requests; I-A 144
+células (média 6,9; 84% verde, 5% amarelo, 9% vermelho), I-B P.C. II com 20
+alunos e cores aplicadas. I-A 18 alunos/disciplina, I-B 20 (DevOps só na I-B).
+
+**Arquivos:** `scripts/gerar_dashboard_fichas.py`,
+`data/fichas/rendimento_consolidado.json`,
+`data/fichas/rendimento_situacao.html`.
+
+**Como validar / regerar:**
+```bat
+.sysenv\Scripts\python.exe scripts\gerar_dashboard_fichas.py
+:: abrir data\fichas\rendimento_situacao.html no navegador
+```
+
+---
+
+## IS-213 - Feira das Profissões (04/12): NM3=8 em Mentorias/I.A. 🟢 (Manutenção 🟡 pendente)
+
+**Contexto:** na Feira das Profissões (04/12) os alunos que participaram recebem
+**8 no NM3 do 3º trimestre** de **Mentorias Tech II (2)** e **Inteligência
+Artificial (11)**; deve constar no SysAva como **AV03**. Faltaram: I-A **DANIELI e
+YARA**; I-B **ANA LARISSA e MARIA FERNANDA**. Decisão: **lista negra = 0** e
+**faltosos = 0**; demais = **8**.
+
+**Execução:**
+- **SysAva (caderno):** `subjects[sid]["T3"]["N3"]` (= NM3/AV03) = 8/0 para os
+  dois subjects, com backup `student_scores.json.bak_feira_20261209_224420`.
+- **Portal iSeduc:** `bot_lancar_notas.py --trimestre 3 --alvos NM3 --payload`
+  (`data/logs/feira_t3_{2,11}_{I-A,I-B}_payload.json`). Resultado:
+  Mentorias I-A `14×8/3×0`, I-B `15×8/5×0`; I.A. idem. A **I-B de Mentorias não
+  persistiu na 1ª** (mesma intermitência da I-B DevOps) — relançada e relida OK.
+- Fichas de Mentorias e I.A. (4) rebaixadas (`--preset mentorias` e novo
+  `--preset ia`) e o painel regerado: T3.NM3 confere `{8,0,None(LUARA)}` na I-A
+  e `{8,0}` na I-B.
+
+**Pendente (Issue para Manutenção de Sistemas, subject 10):** gravar o mesmo
+NM3=8 (participantes) /0 (faltosos/lista negra) em Manutenção de Sistemas —
+**ainda NÃO registrado** (a pedido). Idem campo no SysAva (AV03).
+
+**Arquivos:** `data/logs/feira_t3_*_payload.json`,
+`data/fichas/*MENTORIAS*`/`*INTELIGÊNCIA ARTIFICIAL*`,
+`scripts/baixar_ficha_rendimento.py` (preset `ia`), este registro.
+
+**Como validar:** iSeduc → Notas → Mentorias/I.A. (I-A/I-B) → 3º tri → NM3;
+painel em `data/fichas/rendimento_situacao.html` (T3.NM3 = 8/0).
+
+---
+
+## IS-214 - Arquitetura de Microsserviços: registro de aulas (I-A ok, I-B pendente) 🟢/🔴
+
+**Contexto:** Arquitetura (subject 7) liberada para registrar aulas/notas.
+Registrar 8 aulas por turma a partir do fim de DevOps (I-A 30/09, I-B 21/09),
+deixando os **sábados letivos** (I-A 26/09; I-B 19/09) para a coordenação.
+
+**Execução:** planos gerados com o gerador de Arquitetura (Aulas I-A **02–09**,
+I-B **03–10**, pulando os sábados). `registrar_aulas.py --files`: **I-A 8/8
+registradas**. **I-B 8/8 falharam**: o bot acha o card e clica em "Adicionar
+aula", mas o formulário não abre (`//button[@role='combobox']` não aparece,
+timeout ~30s) — pendente investigar (possível particularidade do card I-B).
+
+**Arquivos:** `aulas/prontas/plano_*_7_*.txt` (16), `aulas/registradas/`
+(I-A), `data/logs/registro_status.json`, este registro.
+
+**Como validar:** iSeduc → Registro de aulas → Arquitetura I-A (30/09–07/10).
+
+---
+
+## IS-215 - Arquitetura de Microsserviços: NOTAS da turma I-A 🟢
+
+**Contexto:** Arquitetura (subject 7) liberada; o caderno da I-A já tinha
+NM1/NM2/NM3 nos 3 trimestres (N3 fracionado e muitos zeros). Pedido: registrar
+no portal (ao menos a I-A).
+
+**Execução:** mesmas regras do DevOps (0→2, arredonda p/ cima, lista negra=0,
+piso 6 AEE/Licença, transferidos/fora fora). Payloads
+`data/logs/arq_7_I-A_T{1,2,3}_payload.json` (17 envios cada; YASMIN=0; LUARA
+transferida fora). Lançados com `bot_lancar_notas.py --turma-id 1
+--disciplina-id 7 --alvos NM1 NM2 NM3` nos 3 trimestres (0 erros). Ficha
+`...ARQUITETURA DE MICROSSERVIÇOS.pdf` da I-A rebaixada e painel regerado — a
+I-A deixa de ter Arquitetura "sem nota".
+
+**Pendente:** NOTAS de Arquitetura da **I-B** e as notas de **Manutenção de
+Sistemas** (ambas) — seguem como "sem nota" no painel.
+
+**Como validar:** iSeduc → Notas → ARQUITETURA DE MICROSSERVIÇOS I-A → 3º tri;
+painel → I-A → coluna "Arq. M." com valores.
+
+---
+
+
+## IS-216 - Andressa: recupera??o de Mobile (RPT) ??
+
+**Contexto:** ANDRESSA (I-A) fez recupera??o de Programa??o para Dispositivos
+M?veis (subject 5). Nota de recupera??o 8,0 nos 1?/2?/3? trimestres.
+
+**Execu??o:** `RegistradorNotas.lancar_recuperacao("X? TRIMESTRE", {67152652023:8.0})`
+nas abas RESULTADO DO 1?/2?/3? TRIMESTRE. Portal: RPT=8,0 e MTF=8,0 nos tr?s
+(releitura ap?s F5 confirmou). Ficha de Mobile I-A rebaixada e painel regerado ?
+Andressa Mobile = 8,0 (verde, ? RPT).
+
+**Observa??o:** a Andressa segue como **pendente** apenas por **Arquitetura**
+(MAF 3,8: T1 7,3 / T2 2,0 / T3 2,0 ? T2/T3 com valores baixos no caderno).
+
+**Como validar:** iSeduc ? Notas ? Mobile I-A ? aba RESULTADO DO 1?/2?/3?;
+painel ? I-A ? Mobile mostra 8,0 com ? RPT.
+
+---
+
+
+## IS-217 - PC II I-B AV03 (prova): ANA KAROLLINY e FERNANDO (10,0) ??
+
+**Contexto:** na I-B de Pensamento Computacional II, AV03 (= NM3 do 3o tri), a
+ANA KAROLLINY e o FERNANDO GLEYSON fizeram a prova e tiraram 10,0 (antes a Ana
+estava 0 pela planilha Alura e o Fernando sem nota).
+
+**Execucao:** payload `data/logs/pcii_ib_av03_af_payload.json`
+(`64035026913` e `73453645707` = NM3 10,0), `bot_lancar_notas.py --turma-id 2
+--disciplina-id 1 --trimestre 3 --alvos NM3 --payload ...` -> 2/2 concluidos.
+Ficha de PC II I-B rebaixada (removida a `_errata` antiga) e painel regerado:
+Ana T3 = 7/6/10 (MTF 7,7); Fernando 6/6/10 (MTF 7,3).
+
+**Como validar:** iSeduc -> Notas -> PEN. COMPUTACIONAL II I-B -> 3o tri -> NM3;
+painel -> I-B -> P.C. II.
+
+---
+
+
+## IS-218 - Comparativo de recuperacoes (Mentorias 1o tri) ??
+
+**Contexto:** alunos no SysAva fazendo avaliacoes; comparar as recuperacoes entre
+banco e JSONs (sem consultar o iSeduc, em horario de pico).
+
+**Solucao:** `scripts/gerar_comparativo_recuperacoes.py` cruza, tudo local:
+`student_assessments` (assessment 9 "Recuperacao-1tri", subject 2),
+`rpt_mentorias_20261118.json` (RPT do portal 18/11), caderno
+(`student_scores.json` subjects['2'].T1) e `student_grades` (Mentorias T1).
+Gera `data/fichas/html/recuperacoes_comparativo.json` e `.html` (self-contained,
+filtro por turma/situacao, KPIs).
+
+**Resultado:** 23 alunos: 5 batem; **1 divergente** (MANOEL: teste 5,0 x RPT 8,0);
+**1 RPT sem teste** (MATHEUS SOUSA SILVA: RPT 6,0 sem submissao);
+**16 teste sem RPT aplicado**. Nenhuma submissao "em andamento" local (todas
+submitted; atividade ao vivo fica no Supabase).
+
+**Como regerar / validar:**
+```bat
+.sysenv\Scripts\python.exe scripts\gerar_comparativo_recuperacoes.py
+:: abrir data\fichas\html\recuperacoes_comparativo.html
+```
+
+---
+
+## IS-219 — Plugin Notas: pontos do plugin Atividades não apareciam (cache) 🟢
+
+**Sintoma:** ao lancar pontos no plugin **Atividades** e abrir em seguida o
+plugin **Notas** (aba Compor Nota / Previa da Composicao), a coluna
+**Qualitativo** ficava em **0** para todos os alunos, mesmo com os pontos ja
+gravados em `student_scores.json`.
+
+**Causa raiz:** `load_json` do `student_scores.py` tinha
+`@st.cache_data(ttl=600)`. O plugin **Atividades** grava os pontos direto no
+JSON e nunca limpava esse cache (chamadas de `st.cache_data.clear()` so existem
+nas gravacoes feitas dentro do proprio Notas). Assim o quadro de notas lia a
+copia antiga do arquivo por ate 10 minutos -> Qualitativo 0.
+
+**Correcao:** o cache agora entra pela chave `(file_path, mtime)`
+(`_load_json_cached(file_path, mtime)`). Qualquer escrita externa no JSON
+muda o `mtime` e invalida o cache automaticamente, sem precisar de
+`st.cache_data.clear()` entre plugins nem esperar o TTL.
+
+**Arquivos:** `data/repo/plugins/student_scores.py`
+
+**Validar:** Plugins -> Atividades -> lancar pontos de uma aula -> abrir
+Plugins -> Notas -> Assistente -> Compor Nota; a previa deve mostrar o
+**Qualitativo** imediatamente (ex.: Manutencao de Sistemas, turma I-A, pontos
+de 10/12/2026 = 3.0).
+
+---
+
+## IS-220 — Manutenção de Sistemas: aulas da Feira das Profissões + N3=8 🟢
+
+**Contexto:** fechar a pendência do IS-213 em **Manutenção de Sistemas**
+(subject 10). A disciplina só tinha as aulas 01–16 no SysAva. Material base: os
+6 planos em `plugins/atividades/Atividades_florestan/`.
+
+**Execução** (`scripts/seed_feira_manutencao.py --apply`, idempotente):
+- **Aulas criadas** em `lessons` (subject 10), com o conteúdo dos 6 planos em
+  `description`: ids **1129–1134** = Aula **33** (Abertura e formação das
+  equipes), **34** (Problema, público e proposta de valor), **35** (Orçamento e
+  viabilidade), **36** (Cronograma e gestão de tarefas), **37** (Protótipo,
+  identidade e pitch), **38** (Feira, avaliação e retrospectiva).
+- **Avaliação** criada em `assessments`: id **81**, tipo **Outros**, título
+  "Feira das Profissões — Aulas 33 a 37"; submissões = **8,0** para os **25**
+  participantes (15 da I-A + 10 da I-B) via `upsert_assessment_score`.
+- **Caderno** (`student_scores.json`): `subjects["10"]["T1|T2|T3"]["N3"] = 8,0`
+  para os 25 participantes (contempla I-A e I-B, todos os trimestres). Backup
+  `student_scores.json.bak_feira_ms_20261210_182951`. N1/N2 preservados.
+
+**Aulas 17–32 (geradas):** como não há ementa no repositório, foram geradas por
+IA com ementa proposta (`scripts/seed_manutencao_17_32.py --apply`), ids
+**1135–1150**, cada uma com **quiz 4x4** salvo por `services/quiz_parser.py`.
+Observação: o `GEMINI_API_KEY` está **vazio** no `.env`; a geração usou
+`DEEPSEEK_API_KEY` (`generate_content_with_deepseek`). Os links de vídeos
+sugeridos pela IA devem ser revisados pelo professor. A disciplina agora tem a
+sequência completa **01–38** (sem duplicatas).
+
+**Portal iSeduc (notas):**
+- **N3 da Feira:** payloads `data/logs/feira_n3_10_{I-A,I-B}_T{1,2,3}_payload.json`
+  via `apps/analise_notas/bot_lancar_notas.py --payload` → NM3=8 nos 3
+  trimestres (15 I-A + 10 I-B; 6 execuções, todas EXIT=0).
+- **N1 e N2 (I-A):** lançados pelo modo caderno
+  (`--alvos NM1 NM2`, sem payload) nos 3 trimestres, com o **piso 6 da AEE**
+  aplicado a CLEISON e PEDRO (6,0) e FRANCISCO removido por "Fora do portal";
+  YASMIN ("Zero sempre") recebeu 0,0.
+- **N1 e N2 (I-B):** após o professor preencher o caderno, lançados pelo modo
+  caderno nos 3 trimestres (19 alunos; ANA LARISSA 0/0 "Normal" fica de fora).
+  Piso 6 aplicado às **Licenças** MARIA ALICE e MARIA CLARA RODRIGUES (6,0) e à
+  **AEE** MARIA CRYSTHIELY (já 9/10); "Zero sempre" (ISADORA, JANAYRA, GUSTAVO)
+  enviados com 0. Todas as 6 execuções (I-A e I-B) retornaram EXIT=0.
+- **Dashboard das fichas:** `data/fichas/rendimento_situacao.html` e
+  `rendimento_consolidado.json` regerados (`scripts/gerar_dashboard_fichas.py`).
+  I-A Manutenção já reflete NM1/NM2/NM3 do portal; a **ficha de Manutenção da
+  I-B ainda não estava em `data/fichas/`**, então continua como "(sem nota)".
+
+**Como validar (dry-run):**
+```bat
+.sysenv\Scripts\python.exe scripts\seed_feira_manutencao.py
+.sysenv\Scripts\python.exe scripts\seed_manutencao_17_32.py
+.sysenv\Scripts\python.exe scripts\gerar_payload_feira_manutencao.py
+.sysenv\Scripts\python.exe scripts\gerar_payload_manutencao_n1n2.py
+```
+SysAva → Manutenção → Aulas 01–38; Admin → Avaliações → subject 10 → "Feira das
+Profissões"; Plugins → Notas → Manutenção (I-A/I-B) → N3=8 em T1, T2 e T3.
+No iSeduc → Notas → MANUTENÇÃO DE SISTEMAS (I-A) → T1/T2/T3: NM1/NM2 do caderno
+e NM3=8 dos participantes.
+
+---
+
+## IS-221 — Export do Supabase 2026, validação e limpeza de tabelas legadas 🟢
+
+**Contexto:** fechamento do ano; o Supabase será excluído em 22/12 e o 2027 começa
+zerado. Antes disso, arquivar a nuvem e simplificar o banco local.
+
+**Export (`scripts/export_supabase_2026.py`):** `data/backups/supabase_2026/`
+(`jsonl/`, `csv/`, `manifest.json`, `LEIA-ME.txt`) + `.zip` (5,1 MB) — **32 tabelas,
+44.885 linhas, 28,1 MB**. A nuvem tinha **mais** que o SQLite local (ex.: lessons
+739×518, forum 6.062×3.670, assessments 84×15, app_users 83×46).
+
+**Validação (`scripts/validar_backup_supabase.py`):** round-trip local (JSONL/CSV →
+SQLite temporário) + contagens/hash + órfãos → **32/32 tabelas OK, 0 órfãos**
+(`data/backups/supabase_2026/validacao.{json,txt}`).
+
+**Tabelas locais (não existem na nuvem) — quem usa:**
+`aula_sequence_map`, `blocked_dates`, `discipline_aliases`, `turma_disciplina_config`
+→ Planejamento/Registro (`apps/planejamento_registro/core`); `settings`,
+`registration_queue` → API local (`apps/api/html_routes.py`, `database_model.py`);
+`student_grades` → `grade_scraper` (escrita) e `gerar_comparativo_recuperacoes.py`
+(leitura); `user_profiles` → `services/database.py`. **Nenhuma dessas é morta.**
+
+**Limpeza (`scripts/limpar_tabelas_legado.py --apply`):** removidas do SQLite as **3
+tabelas vazias e sem uso** — `qualitative_points`, `grade_milestones`,
+`user_reminders` (backup `escola_ativa.db.bak_limpa_legado_*`).
+
+**Pendente 2027:** consolidar `settings` → `master_config`; unificar o modelo de nota
+(`student_grades` × `student_scores.json` × `assessments`) e a frequência
+(`student_attendance.json` × tabela `attendance`).
+
+**Como validar:**
+```bat
+.sysenv\Scripts\python.exe scripts\validar_backup_supabase.py
+.sysenv\Scripts\python.exe scripts\limpar_tabelas_legado.py
+```
+Saída esperada: validação OK; as 3 tabelas como "ausente" no SQLite.
+
+---
+
+## IS-222 — Isadora (I-B): notas das provas, 0→4 e recuperações 🟢
+
+**Pedido:** "A Isadora fez provas. registre as provas e recuperações. Registre
+as notas e coloca 4 onde tem 0. Não pode fazer recuperação sem notas NM".
+
+**Portal iSeduc (turma 314114, RA 61614756120):** NM1/NM2/NM3 lançadas nos 3
+trimestres (disciplinas mensais replicadas como no padrão da turma; anuais por
+trimestre), já com o 0→4; conferência pós-F5 em todas as células:
+
+- PCII 4/4/4 (T1/T2/T3); Mentorias T1 4/4/4, T2 4/10/4, T3 4/4/4;
+  PE 9/10/9; POO 9/1/1 (AV1=9); Mobile 4/10/4; Web FE 4/4/4;
+  Arquitetura 10/10/4; UI/UX 10/10/4; DevOps 4/4/4; Manutenção 10/3/4;
+  IA T1 4/4/4, T2 9/10/4 (AV1-2B=9, AV2-2B=10), T3 4/4/4.
+- **RPT POO:** 10,0 em 1/2/3RPT (maior nota entre RECUPERAÇÃO_POO=10 e
+  RECUPERAÇÃO TRIMESTRAL=9), MTF=10,0 nos 3 tri (gravado e conferido pós-F5).
+- **RPT PE:** 9,0 não lançado — o portal deixa o input RPT `disabled` para a
+  aluna (MT 9,3, já acima de 6). Demais RPT de hoje (UI/UX, IA, Manutenção,
+  Mentorias) já estavam gravados.
+
+**Arquivos/apoio:** `data/logs/isadora_20261215_launch.log`,
+`data/logs/isadora_20261215_resumo.md`, `data/logs/isadora_run_stdout.log`
+(script de execução em `%TEMP%\opencode\lancar_isadora_20261215.py`).
+
+**Como validar:** no portal, abas 1º/2º/3º TRIMESTRE e RESULTADO DO 1º/2º/3º
+TRIMESTRE da aluna ISADORA (I-B) nas disciplinas acima.
 
 ---
 

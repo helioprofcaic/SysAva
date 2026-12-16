@@ -8,6 +8,11 @@ import subprocess
 import base64
 import importlib.util
 
+try:
+    import sysava_paths as SP
+except Exception:
+    SP = None
+
 # Tenta importar o visualizador de PDF, se não existir, a funcionalidade ficará desabilitada.
 try:
     with warnings.catch_warnings():
@@ -31,6 +36,24 @@ def find_local_pdfs():
                         relative_path = os.path.relpath(os.path.join(root, file), "data")
                         pdf_files[relative_path] = os.path.join(root, file)
     return pdf_files
+
+
+
+def _entrada_plugin(pid, arquivo, legados=None):
+    try:
+        if SP is not None:
+            p = SP.entrada_plugin(pid, arquivo, legados)
+            if p is not None:
+                return str(p)
+    except Exception:
+        pass
+    for leg in legados or []:
+        try:
+            if os.path.exists(str(leg)):
+                return str(leg)
+        except Exception:
+            pass
+    return None
 
 def render_plugin_integrated(plugin_path):
     """
@@ -161,104 +184,102 @@ def show_page():
 
     # --- Aba de Plugins Externos ---
     elif selected_tab == "Externos":
-        st.markdown("### 📂 Executar Plugins Externos")
-        st.warning("⚠️ **Atenção:** Esta funcionalidade executa scripts Python diretamente. Use apenas scripts de fontes confiáveis.")
-
-        plugins_dir = os.path.join("data", "repo", "plugins")
-
-        if not os.path.exists(plugins_dir):
-            st.info(f"Para adicionar plugins externos, crie a pasta `{plugins_dir}` e coloque seus arquivos `.py` nela.")
+        st.markdown("### ?? Plugins instalados")
+        st.caption("Os plugins ficam na pasta `plugins/` (fora de `data`) e são instalados pelo SysAva_Plugins_Setup.exe.")
+        try:
+            manifests = SP.manifests_plugins() if SP is not None else []
+        except Exception:
+            manifests = []
+        if not manifests:
+            st.info("Nenhum plugin com `manifest.json` encontrado na pasta `plugins/`.")
         else:
-            # Removemos a lógica de 'active_plugin' daqui para não ficar estranho,
-            # deixando esta aba apenas para gerenciamento e execução de scripts rápidos.
-            
-            plugin_files = [f for f in os.listdir(plugins_dir) if f.endswith(".py")]
-            st.success(f"Encontrados {len(plugin_files)} plugins:")
-            for plugin_file in plugin_files:
-                plugin_path = os.path.join(plugins_dir, plugin_file)
-                with st.expander(f"**{plugin_file}**"):
-                    try:
-                        with open(plugin_path, 'r', encoding='utf-8') as f:
-                            content = f.read()
-                            docstring_match = re.match(r'^\s*"""(.*?)"""', content, re.DOTALL)
-                            if docstring_match:
-                                st.caption(docstring_match.group(1).strip())
-                    except Exception:
-                        st.caption("Sem descrição.")
-
-                    if st.button(f"Executar no Terminal", key=f"run_{plugin_file}"):
-                        with st.spinner(f"Executando..."):
-                            result = subprocess.run([sys.executable, plugin_path], capture_output=True, text=True, encoding='utf-8')
+            st.success(f"{len(manifests)} plugin(s) instalado(s):")
+            for man in manifests:
+                with st.expander(f"**{man.get('nome') or man.get('id')}** — v{man.get('versao', '?')} ({man.get('aba') or '-'})"):
+                    st.caption(man.get("descricao") or "Sem descrição.")
+                    st.caption(f"Pasta: `{man.get('_dir')}` · entrada: `{man.get('entrypoint')}`")
+                    if st.button("Executar no Terminal", key=f"run_{man.get('id')}"):
+                        try:
+                            from pathlib import Path as _P
+                            alvo = str(_P(man.get('_dir') or '') / str(man.get('entrypoint') or ''))
+                            result = subprocess.run([sys.executable, alvo], capture_output=True, text=True, encoding='utf-8')
                             st.code(result.stdout if result.stdout else "Executado sem saída.")
+                        except Exception as exc:
+                            st.error(str(exc))
 
     # --- Aba de Planos de Aula (TXT) ---
     elif selected_tab == "Planos":
-        planos_path = os.path.join("data", "repo", "plugins", "gerar_planos_txt.py")
-        if os.path.exists(planos_path):
+        planos_path = _entrada_plugin("planos", "gerar_planos_txt.py",
+            [os.path.join("data", "repo", "plugins", "gerar_planos_txt.py")])
+        if planos_path:
             render_plugin_integrated(planos_path)
         else:
-            st.info("O plugin de planos de aula não foi encontrado em `data/repo/plugins/gerar_planos_txt.py`.")
+            st.info("Plugin de Planos de Aula não instalado (instale em `plugins/planos` pelo setup de plugins).")
 
     # --- Aba de Monitoramento de Laboratório ---
     elif selected_tab == "Monitor":
-        monitor_path = os.path.join("plugins", "monitor_rede", "lab_monitor.py")
-        if not os.path.exists(monitor_path):
-            # Runtime novo (data/repo/plugins/monitor) e compatibilidade com o antigo.
-            monitor_path = os.path.join("data", "repo", "plugins", "monitor", "lab_monitor.py")
-            if not os.path.exists(monitor_path):
-                monitor_path = os.path.join("data", "repo", "plugins", "lab_monitor.py")
-        if os.path.exists(monitor_path):
+        monitor_path = _entrada_plugin("monitor_rede", "lab_monitor.py",
+            [os.path.join("plugins", "monitor_rede", "lab_monitor.py"),
+             os.path.join("data", "repo", "plugins", "monitor", "lab_monitor.py"),
+             os.path.join("data", "repo", "plugins", "lab_monitor.py")])
+        if monitor_path:
             render_plugin_integrated(monitor_path)
         else:
-            st.info("O plugin de monitoramento não foi encontrado em `plugins/monitor_rede/lab_monitor.py`.")
+            st.info("Plugin Monitor Rede não instalado (instale em `plugins/monitor_rede` pelo setup de plugins).")
 
     # --- Aba de Agenda (Dedicada) ---
     elif selected_tab == "Agenda":
-        agenda_path = os.path.join("data", "repo", "plugins", "agenda.py")
-        if os.path.exists(agenda_path):
+        agenda_path = _entrada_plugin("agenda", "agenda.py",
+            [os.path.join("data", "repo", "plugins", "agenda.py")])
+        if agenda_path:
             render_plugin_integrated(agenda_path)
         else:
-            st.info("O plugin de agenda não foi encontrado em `data/repo/plugins/agenda.py`.")
+            st.info("Plugin Agenda não instalado (instale em `plugins/agenda` pelo setup de plugins).")
 
     # --- Aba de Registro de Aula ---
     elif selected_tab == "Registro":
-        registry_path = os.path.join("data", "repo", "plugins", "class_registry.py")
-        if os.path.exists(registry_path):
+        registry_path = _entrada_plugin("registro", "class_registry.py",
+            [os.path.join("data", "repo", "plugins", "class_registry.py")])
+        if registry_path:
             render_plugin_integrated(registry_path)
         else:
-            st.info("O plugin de registro de aula não foi encontrado em `data/repo/plugins/class_registry.py`.")
+            st.info("Plugin Registro de Aula não instalado (instale em `plugins/registro` pelo setup de plugins).")
 
     # --- Aba de Atividades Diárias ---
     elif selected_tab == "Atividades":
-        activities_path = os.path.join("data", "repo", "plugins", "daily_activities.py")
-        if os.path.exists(activities_path):
+        activities_path = _entrada_plugin("atividades", "daily_activities.py",
+            [os.path.join("data", "repo", "plugins", "daily_activities.py")])
+        if activities_path:
             render_plugin_integrated(activities_path)
         else:
-            st.info("O plugin de atividades não foi encontrado.")
+            st.info("Plugin Atividades não instalado (instale em `plugins/atividades` pelo setup de plugins).")
 
     # --- Aba de Gestão de Notas ---
     elif selected_tab == "Notas":
-        scores_path = os.path.join("data", "repo", "plugins", "student_scores.py")
-        if os.path.exists(scores_path):
+        scores_path = _entrada_plugin("notas", "student_scores.py",
+            [os.path.join("data", "repo", "plugins", "student_scores.py")])
+        if scores_path:
             render_plugin_integrated(scores_path)
         else:
-            st.info("O plugin de gestão de notas não foi encontrado em `data/repo/plugins/student_scores.py`.")
+            st.info("Plugin Gestão de Notas não instalado (instale em `plugins/notas` pelo setup de plugins).")
 
     # --- Aba de Frequência ---
     elif selected_tab == "Frequência":
-        attendance_path = os.path.join("data", "repo", "plugins", "student_attendance.py")
-        if os.path.exists(attendance_path):
+        attendance_path = _entrada_plugin("frequencia", "student_attendance.py",
+            [os.path.join("data", "repo", "plugins", "student_attendance.py")])
+        if attendance_path:
             render_plugin_integrated(attendance_path)
         else:
-            st.info("O plugin de frequência não foi encontrado em `data/repo/plugins/student_attendance.py`.")
+            st.info("Plugin Frequência não instalado (instale em `plugins/frequencia` pelo setup de plugins).")
 
     # --- Aba de Grade Semanal ---
     elif selected_tab == "Grade":
-        grade_path = os.path.join("data", "repo", "plugins", "grade_semanal.py")
-        if os.path.exists(grade_path):
+        grade_path = _entrada_plugin("grade", "grade_semanal.py",
+            [os.path.join("data", "repo", "plugins", "grade_semanal.py")])
+        if grade_path:
             render_plugin_integrated(grade_path)
         else:
-            st.info("O plugin de grade semanal não foi encontrado.")
+            st.info("Plugin Grade Semanal não instalado (instale em `plugins/grade` pelo setup de plugins).")
 
     # --- Aba do Google Drive (service account) ---
     elif selected_tab == "Drive":

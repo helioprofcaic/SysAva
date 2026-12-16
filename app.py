@@ -3,12 +3,51 @@ import argparse
 import sys
 import os
 
-# Adiciona o diretório raiz do projeto ao sys.path para garantir que os módulos sejam encontrados.
-project_root = os.path.abspath(os.path.dirname(__file__))
+import sysava_paths as SP
+
+# Adiciona o diretório de recursos ao sys.path para garantir que os módulos sejam encontrados.
+project_root = os.path.abspath(str(SP.RESOURCES_DIR))
 if project_root not in sys.path:
     sys.path.insert(0, project_root)
+runtime_root = os.path.abspath(str(SP.RUNTIME_DIR))
+if runtime_root not in sys.path:
+    sys.path.insert(0, runtime_root)
+
+SP.garantir_dirs()
+try:
+    os.chdir(runtime_root)
+except Exception:
+    pass
+try:
+    from dotenv import load_dotenv
+    for _env in (os.path.join(runtime_root, ".env"),
+                 os.path.join(runtime_root, "data", ".env"),
+                 os.path.join(project_root, ".env")):
+        if os.path.isfile(_env):
+            load_dotenv(_env, override=False)
+except Exception:
+    pass
+
+# Registra falhas nativas (ex.: access violation em pyarrow/arrow.dll) com o
+# stack de todas as threads em data/logs/portal_crash.log. O Streamlit reexecuta
+# este arquivo a cada rerun; o descritor fica guardado em `sys` para habilitar
+# o faulthandler uma única vez por processo.
+try:
+    import faulthandler
+
+    if not getattr(sys, "_sysava_faulthandler", None):
+        _crash_log = os.path.join(str(SP.LOGS_DIR), "portal_crash.log")
+        os.makedirs(os.path.dirname(_crash_log), exist_ok=True)
+        _crash_fh = open(_crash_log, "a", encoding="utf-8", buffering=1)
+        faulthandler.enable(file=_crash_fh, all_threads=True)
+        sys._sysava_faulthandler = _crash_fh
+except Exception:
+    pass
 
 APP_LOGO = os.path.join(project_root, "assets", "logo_sysava.png")
+# Fallback: tema/recursos em runtime (instalação antiga)
+if not os.path.exists(APP_LOGO):
+    APP_LOGO = os.path.join(runtime_root, "assets", "logo_sysava.png")
 
 # Importa as funções que renderizam cada página
 
@@ -84,7 +123,7 @@ def _drive_bootstrap():
         if not drive_storage.credentials_available():
             return False
         drive_storage.sync_repo_down()
-        db_path = os.path.join(project_root, "data", "escola_ativa.db")
+        db_path = os.path.join(str(SP.DATA_DIR), "escola_ativa.db")
         if not os.path.exists(db_path):
             drive_storage.sync_db_down(db_path)
         return True

@@ -1,0 +1,10 @@
+{
+  "id": "notas",
+  "nome": "Gestão de Notas",
+  "versao": "1.0.0",
+  "entrypoint": "student_scores.py",
+  "entry": "show_student_scores",
+  "aba": "Notas",
+  "descricao": "Notas N1/N2/N3, relatórios e recuperação.",
+  "min_sysava": "1.0"
+}

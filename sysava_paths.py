@@ -1,0 +1,127 @@
+# -*- coding: utf-8 -*-
+"""Caminhos do SysAva em desenvolvimento e no executável congelado (PyInstaller).
+
+- Recursos empacotados (app.py, assets, .streamlit/config.toml, código) ficam em
+  RESOURCES_DIR (sys._MEIPASS quando congelado).
+- Dados graváveis ficam em RUNTIME_DIR:
+    desenvolvimento -> raiz do repositório
+    executável      -> Documentos\\SysAva (ou SYSAVA_HOME)
+  Estrutura: data\\, plugins\\ (fora de data), backups\\.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+from typing import Any
+
+FROZEN = bool(getattr(sys, "frozen", False))
+_SRC_ROOT = Path(__file__).resolve().parent
+
+
+def _pasta_documentos() -> Path:
+    if os.name == "nt":
+        try:
+            import winreg
+            with winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
+            ) as chave:
+                valor, _ = winreg.QueryValueEx(chave, "Personal")
+                if valor:
+                    caminho = Path(os.path.expandvars(str(valor)))
+                    if str(caminho):
+                        return caminho
+        except Exception:
+            pass
+    return Path.home() / "Documents"
+
+
+if FROZEN:
+    RESOURCES_DIR = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    override = str(os.environ.get("SYSAVA_HOME") or "").strip()
+    RUNTIME_DIR = Path(override) if override else (_pasta_documentos() / "SysAva")
+else:
+    RESOURCES_DIR = _SRC_ROOT
+    override = str(os.environ.get("SYSAVA_HOME") or "").strip()
+    RUNTIME_DIR = Path(override) if override else _SRC_ROOT
+
+DATA_DIR = RUNTIME_DIR / "data"
+PLUGINS_DIR = RUNTIME_DIR / "plugins"
+BACKUPS_DIR = RUNTIME_DIR / "backups"
+LOGS_DIR = DATA_DIR / "logs"
+LEGACY_PLUGINS_DIR = DATA_DIR / "repo" / "plugins"
+
+
+def garantir_dirs() -> None:
+    for p in (RUNTIME_DIR, DATA_DIR, PLUGINS_DIR, BACKUPS_DIR, LOGS_DIR,
+              DATA_DIR / "Turmas", DATA_DIR / "repo"):
+        try:
+            p.mkdir(parents=True, exist_ok=True)
+        except Exception:
+            pass
+
+
+def plugin_dir(plugin_id: str) -> Path:
+    return PLUGINS_DIR / str(plugin_id)
+
+
+def _ler_manifest(plugin_id: str) -> dict[str, Any]:
+    arq = plugin_dir(plugin_id) / "manifest.json"
+    if not arq.exists():
+        return {}
+    try:
+        dados = json.loads(arq.read_text(encoding="utf-8"))
+        return dados if isinstance(dados, dict) else {}
+    except Exception:
+        return {}
+
+
+def entrada_plugin(plugin_id: str, entrypoint: str = "",
+                   legados: list[Path | str] | None = None) -> Path | None:
+    """Resolve o arquivo .py de entrada do plugin em plugins/<id>/manifest.json."""
+    manifest = _ler_manifest(plugin_id)
+    entry = entrypoint or str(manifest.get("entrypoint") or "")
+    candidatos: list[Path] = []
+    if entry:
+        candidatos.append(plugin_dir(plugin_id) / entry)
+    # fallback: qualquer arquivo do manifesto ou o entrypoint informado
+    for c in candidatos:
+        if c.exists():
+            return c
+    if entrypoint:
+        p = plugin_dir(plugin_id) / entrypoint
+        if p.exists():
+            return p
+    for leg in legados or []:
+        p = Path(leg)
+        if not p.is_absolute():
+            leg_data = LEGACY_PLUGINS_DIR / leg
+            if leg_data.exists():
+                return leg_data
+            p = RUNTIME_DIR / leg
+            if p.exists():
+                return p
+            p = RESOURCES_DIR / leg
+            if p.exists():
+                return p
+        elif p.exists():
+            return p
+    return None
+
+
+def manifests_plugins() -> list[dict[str, Any]]:
+    saida = []
+    if not PLUGINS_DIR.exists():
+        return saida
+    for d in sorted(PLUGINS_DIR.iterdir()):
+        if not d.is_dir():
+            continue
+        manifest = _ler_manifest(d.name)
+        if manifest:
+            manifest = dict(manifest)
+            manifest.setdefault("id", d.name)
+            manifest["_dir"] = str(d)
+            saida.append(manifest)
+    return saida

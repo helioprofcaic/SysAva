@@ -34,7 +34,11 @@ llama-cpp-python==0.1.9
 nbformat>=4.2.0
 plotly
 pandas
+# pyarrow 25.0.0: SIGSEGV/access violation ao carregar libarrow numa thread
+# secundaria (Streamlit no Windows) - GH-50471; corrigido no 25.0.1.
+pyarrow==25.0.1
 # Automação do portal (robô Selenium) - apps/api
 selenium
 webdriver-manager
 jinja2
+pywebview>=5.3,<6.0

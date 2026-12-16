@@ -1,0 +1,10 @@
+{
+  "id": "frequencia",
+  "nome": "Frequência",
+  "versao": "1.0.0",
+  "entrypoint": "student_attendance.py",
+  "entry": "show_attendance_plugin",
+  "aba": "Frequência",
+  "descricao": "Diário de frequência dos alunos.",
+  "min_sysava": "1.0"
+}

@@ -24,8 +24,13 @@ import unicodedata
 import uuid
 from datetime import datetime, timezone
 
-PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_DB_PATH = os.path.join(PROJECT_ROOT, "data", "escola_ativa.db")
+try:
+    import sysava_paths as _SP
+    PROJECT_ROOT = str(_SP.RUNTIME_DIR)
+    DEFAULT_DB_PATH = os.path.join(str(_SP.DATA_DIR), "escola_ativa.db")
+except Exception:
+    PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    DEFAULT_DB_PATH = os.path.join(PROJECT_ROOT, "data", "escola_ativa.db")
 
 _WRITE_LOCK = threading.RLock()
 

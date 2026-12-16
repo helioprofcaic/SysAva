@@ -12,7 +12,11 @@ import html
 import time
 from datetime import datetime
 
-_RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+try:
+    import sysava_paths as _SP
+    _RAIZ = str(_SP.RUNTIME_DIR)
+except Exception:
+    _RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _BASE = os.path.join(_RAIZ, "data", "repo", "plugins", ".relatorios")
 
 

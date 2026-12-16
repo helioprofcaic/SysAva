@@ -60,9 +60,8 @@ except ImportError:
     db = None
     log_message("Erro: Não foi possível importar o serviço de banco de dados.", "error")
 
-@st.cache_data(ttl=600)
-def load_json(file_path):
-    """Carrega dados de um arquivo JSON. Retorna um dicionário vazio se o arquivo não existir ou estiver corrompido."""
+def _read_json(file_path):
+    """Lê o JSON do disco. Retorna um dicionário vazio se não existir ou estiver corrompido."""
     if os.path.exists(file_path):
         try:
             with open(file_path, 'r', encoding='utf-8') as f:
@@ -74,6 +73,25 @@ def load_json(file_path):
             log_message(f"Erro ao carregar JSON: {e}", "error")
             return {"students_data": {}}
     return {"students_data": {}}
+
+
+@st.cache_data(ttl=600)
+def _load_json_cached(file_path, mtime):
+    return _read_json(file_path)
+
+
+def load_json(file_path):
+    """Carrega dados de um arquivo JSON com cache invalidado quando o arquivo muda.
+
+    O `mtime` entra na chave do cache para que pontos lançados por OUTRO plugin
+    (ex: Atividades Diárias) ou por outro app apareçam imediatamente no quadro
+    de notas, sem esperar os 10 minutos do TTL.
+    """
+    try:
+        mtime = os.path.getmtime(file_path)
+    except OSError:
+        mtime = 0.0
+    return _load_json_cached(file_path, mtime)
 
 @st.cache_data(ttl=300)
 def get_cached_student_score(username, subject_id):

@@ -7,19 +7,20 @@ from services.contexto_aulas import GerenciadorContextoAula
 
 # Configurações de Diretório
 # Assume que este script está em b:\Dev\SysAva\services
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-# Tenta localizar a pasta data, seja rodando do services ou da raiz
-if os.path.exists(os.path.join(BASE_DIR, "data")):
-    DATA_DIR = os.path.join(BASE_DIR, "data")
-else:
-    # Fallback caso a estrutura seja diferente
-    DATA_DIR = os.path.join(os.getcwd(), "data")
+try:
+    import sysava_paths as _SP
+    BASE_DIR = str(_SP.RUNTIME_DIR)
+    DATA_DIR = str(_SP.DATA_DIR)
+    ENV_PATH = os.path.join(BASE_DIR, '.env')
+except Exception:
+    BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if os.path.exists(os.path.join(BASE_DIR, "data")):
+        DATA_DIR = os.path.join(BASE_DIR, "data")
+    else:
+        DATA_DIR = os.path.join(os.getcwd(), "data")
+    ENV_PATH = os.path.join(BASE_DIR, '.env')
 
 REPO_DIR = os.path.join(DATA_DIR, "repo")
-ENV_PATH = os.path.join(BASE_DIR, '.env')
-
-# Carrega variáveis de ambiente
 load_dotenv(ENV_PATH)
 
 class GeradorAulaGemini:

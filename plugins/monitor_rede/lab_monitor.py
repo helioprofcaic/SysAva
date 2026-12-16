@@ -41,8 +41,14 @@ _PROJETO_RAIZ = _achar_raiz_projeto()
 
 
 def _resolver_plugin_dir():
+    try:
+        import sysava_paths as _SP
+        _runtime_monitor = os.path.join(str(_SP.DATA_DIR), "repo", "plugins", "monitor")
+    except Exception:
+        _runtime_monitor = ""
     candidatos = [
         os.environ.get("SYSAVA_PLUGIN_DIR", ""),
+        _runtime_monitor,
         os.path.join(_PROJETO_RAIZ, "data", "repo", "plugins", "monitor"),
         os.path.join(_PROJETO_RAIZ, "data", "repo", "plugins"),
         _PASTA_ARQUIVO,
@@ -264,6 +270,61 @@ def _enfileirar_comando(lab_data, targets, action, msg=""):
                     'expires_at': agora + COMMAND_TTL_SECONDS,
                 })
             lab_data[t]['pending_queue'] = fila[-50:]
+
+AGENDA_DIAS_UI = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
+
+def _agenda_headers():
+    tok = _local_api_token()
+    return {"X-SysAva-Token": tok} if tok else {}
+
+def carregar_agenda_telas():
+    """Lê a agenda do receiver; cai para o arquivo local se ele estiver offline."""
+    base = get_receiver_base_url().rstrip('/')
+    try:
+        r = requests.get(base + "/api/agenda_telas", headers=_agenda_headers(), timeout=3)
+        if r.status_code == 200:
+            cfg = (r.json() or {}).get("agenda")
+            if isinstance(cfg, dict):
+                return cfg
+    except Exception:
+        pass
+    caminho = os.path.join(PLUGIN_DIR, "agenda_telas.json")
+    try:
+        with open(caminho, "r", encoding="utf-8") as f:
+            cfg = json.load(f)
+        if isinstance(cfg, dict):
+            return cfg
+    except Exception:
+        pass
+    return {}
+
+def salvar_agenda_telas(cfg):
+    """Salva no receiver (que repassa aos peers) ou direto no arquivo local."""
+    base = get_receiver_base_url().rstrip('/')
+    try:
+        r = requests.post(base + "/api/agenda_telas", json=cfg,
+                          headers=_agenda_headers(), timeout=5)
+        if r.status_code == 200:
+            return True
+    except Exception:
+        pass
+    caminho = os.path.join(PLUGIN_DIR, "agenda_telas.json")
+    try:
+        dados = dict(cfg)
+        dados["updated_at"] = time.time()
+        tmp = caminho + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(dados, f, indent=4, ensure_ascii=False)
+        os.replace(tmp, caminho)
+        return True
+    except Exception:
+        return False
+
+def _hora_agenda(valor, padrao="17:30"):
+    try:
+        return datetime.strptime(str(valor or padrao), "%H:%M").time()
+    except (TypeError, ValueError):
+        return datetime.strptime(padrao, "%H:%M").time()
 
 def load_labels():
     """Lê o mapa máquina (hostname) -> rótulo amigável (ex.: PC1-Fila1)."""
@@ -683,6 +744,7 @@ def show_lab_monitor():
         ACOES_CONTROLE = [
             "Enviar Alerta Visual",
             "Abrir Prova Motriz (jovensgenios)",
+            "Atualizar Bandeja do Aluno",
             "Faxina (limpeza)",
             "Definir Volume em 30%",
             "Restaurar Volume (100%)",
@@ -953,6 +1015,69 @@ def show_lab_monitor():
                     "Aguarde e confira em **Backups de atividades (recebidos)**."
                 )
                 st.caption("Se o PC estava desligado, a ação expira em 30 min (segurança).")
+
+        st.divider()
+        st.markdown("#### ⏰ Agenda de liberação de telas")
+        st.caption(
+            "Libera as telas automaticamente dentro da janela escolhida. PCs que "
+            "ligarem depois do horário inicial também são liberados assim que o "
+            "agente conectar. Se o bloqueio for reativado manualmente, a agenda "
+            "não desfaz a escolha no mesmo dia."
+        )
+        agenda_cfg = carregar_agenda_telas()
+        dias_atuais = agenda_cfg.get("dias")
+        if not isinstance(dias_atuais, list):
+            dias_atuais = list(range(7))
+        dias_padrao = [AGENDA_DIAS_UI[int(i)] for i in dias_atuais
+                       if str(i).lstrip("-").isdigit() and 0 <= int(i) <= 6]
+        with st.form("agenda_telas_form"):
+            agenda_ativo = st.toggle(
+                "Ativar agenda automática",
+                value=bool(agenda_cfg.get("ativo")),
+            )
+            col_ag_ini, col_ag_fim = st.columns(2)
+            agenda_ini = col_ag_ini.time_input(
+                "Liberar a partir de",
+                value=_hora_agenda(agenda_cfg.get("inicio"), "17:30"),
+                step=300,
+            )
+            agenda_fim = col_ag_fim.time_input(
+                "Liberar até",
+                value=_hora_agenda(agenda_cfg.get("fim"), "23:00"),
+                step=300,
+            )
+            agenda_dias = st.multiselect(
+                "Dias da semana",
+                AGENDA_DIAS_UI,
+                default=dias_padrao,
+            )
+            salvar_agenda = st.form_submit_button("💾 Salvar agenda", type="primary")
+        if salvar_agenda:
+            novo_cfg = {
+                "ativo": bool(agenda_ativo),
+                "inicio": agenda_ini.strftime("%H:%M"),
+                "fim": agenda_fim.strftime("%H:%M"),
+                "dias": sorted(AGENDA_DIAS_UI.index(d) for d in agenda_dias),
+            }
+            if novo_cfg["inicio"] >= novo_cfg["fim"]:
+                st.error("O horário final precisa ser depois do horário inicial.")
+            elif not novo_cfg["dias"]:
+                st.error("Escolha pelo menos um dia da semana.")
+            elif salvar_agenda_telas(novo_cfg):
+                agenda_cfg = novo_cfg
+                st.success("Agenda salva. Os PCs serão liberados automaticamente.")
+            else:
+                st.error("Não foi possível salvar a agenda (receiver offline?).")
+        if agenda_cfg.get("ativo"):
+            atuais = agenda_cfg.get("dias")
+            if not isinstance(atuais, list):
+                atuais = list(range(7))
+            nomes = ", ".join(AGENDA_DIAS_UI[int(i)] for i in atuais
+                              if str(i).lstrip("-").isdigit() and 0 <= int(i) <= 6)
+            st.caption(
+                f"Agenda ativa: {agenda_cfg.get('inicio', '?')} às "
+                f"{agenda_cfg.get('fim', '?')} ({nomes or 'todos os dias'})."
+            )
 
         st.divider()
         st.markdown("#### 🛠️ Instalar Kit Lab DS (winget)")

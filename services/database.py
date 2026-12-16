@@ -39,9 +39,13 @@ _BACKEND_NAME = None
 # --- Escopo por professor (IS-066): turmas visiveis conforme o docente logado ---
 # Mapa local username -> [codigos de turma]. Opcional: turmas sem o professor
 # continuam visiveis para ele nao "sumir" com a UI.
-_TEACHER_MAP_FILE = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "professores_turmas.json"
-)
+try:
+    import sysava_paths as _SP
+    _TEACHER_MAP_FILE = os.path.join(str(_SP.DATA_DIR), "professores_turmas.json")
+except Exception:
+    _TEACHER_MAP_FILE = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "professores_turmas.json"
+    )
 
 def _load_teacher_map():
     try:
@@ -554,8 +558,12 @@ def sync_blacklist_json_mirror():
             if nome and nome not in blacklist_names:
                 blacklist_names.append(nome)
 
-    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    folder = os.path.join(project_root, "data")
+    try:
+        import sysava_paths as _SP
+        folder = str(_SP.DATA_DIR)
+    except Exception:
+        project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        folder = os.path.join(project_root, "data")
     path = os.path.join(folder, "excecoes_alunos.json")
     try:
         data = {}

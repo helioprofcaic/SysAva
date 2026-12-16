@@ -66,6 +66,7 @@ dist/*
 img/*
 build/*
 scripts/*
+!scripts/build_sysava.ps1
 !scripts/seed_data.py
 !scripts/seed_lessons.py
 !scripts/seed_students.py
@@ -119,3 +120,7 @@ data/repo/plugins/*.png
 
 # Log de build local
 Log_Build.txt
+# Backups locais de dados/notas
+*.bak_*
+data/repo/plugins/*.bak*
+data/escola_ativa.db.bak*

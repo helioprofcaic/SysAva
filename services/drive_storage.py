@@ -23,7 +23,11 @@ from datetime import datetime
 from typing import Optional
 
 SCOPES = ["https://www.googleapis.com/auth/drive"]
-PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+try:
+    import sysava_paths as _SP
+    PROJECT_ROOT = str(_SP.RUNTIME_DIR)
+except Exception:
+    PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_FOLDER_ID = "1db5qPNH9vOQKIabfNgWpetvjQsYsUuQi"
 _FOLDER_MIME = "application/vnd.google-apps.folder"
 _GOOGLE_DOC_MIMES = {

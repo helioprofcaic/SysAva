@@ -7,12 +7,54 @@ from datetime import datetime
 import re
 import json
 import html
+import os
 
 # Tenta importar o componente de JS, se não existir, a funcionalidade ficará desabilitada.
 try:
     from streamlit_javascript import st_javascript
 except ImportError:
     st_javascript = None
+
+try:
+    import sysava_paths as _SP
+    _CADERNO_PATH = os.path.join(str(_SP.DATA_DIR), "repo", "plugins", "student_scores.json")
+except Exception:
+    _CADERNO_PATH = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        "data", "repo", "plugins", "student_scores.json",
+    )
+
+
+@st.cache_data(ttl=120, show_spinner=False)
+def _caderno_notas_aluno(username, subject_id):
+    """Notas N1/N2/N3 do aluno (caderno) para a disciplina, todos os trimestres."""
+    try:
+        with open(_CADERNO_PATH, "r", encoding="utf-8") as fh:
+            aluno = json.load(fh).get("students_data", {}).get(str(username), {})
+    except Exception:
+        return []
+    subj = aluno.get("subjects", {}).get(str(subject_id))
+    if not subj:
+        return []
+    valores = []
+    for tri in ("T1", "T2", "T3"):
+        cel = subj.get(tri) or {}
+        for k in ("N1", "N2", "N3"):
+            v = cel.get(k)
+            if v is not None:
+                try:
+                    valores.append(float(v))
+                except (TypeError, ValueError):
+                    pass
+    return valores
+
+
+def _is_recuperacao(assessment):
+    """Avaliação de recuperação (tipo RM ou título com 'RECUP')."""
+    tipo = str(assessment.get("type", "")).strip()
+    texto = (tipo + " " + str(assessment.get("title", ""))).upper()
+    return tipo.upper() == "RM" or "RECUP" in texto
+
 
 def format_display_text(text):
     """
@@ -1003,7 +1045,15 @@ def show_student_view():
                         if not mn2_done: lock_reason.append("Pré-requisito: MN2 concluída")
                         
                         if lock_reason: is_locked = True
-                    
+
+                    elif _is_recuperacao(assessment):
+                        # Recuperação (RM): só libera se o aluno tiver alguma nota (N1/N2/N3)
+                        _sid = assessment.get('subject_id') or subject_id
+                        _notas = _caderno_notas_aluno(username, _sid)
+                        if not any(v is not None and v != 0 for v in _notas):
+                            lock_reason.append("Recuperação: precisa de alguma nota (N1/N2/N3)")
+                        if lock_reason: is_locked = True
+
                     if is_locked:
                         with col2:
                             st.error("🔒 Bloqueada")

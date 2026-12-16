@@ -58,7 +58,11 @@ def caminho_banco():
     env = os.environ.get("SYSAVA_DB_PATH")
     if env:
         return env
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    try:
+        import sysava_paths as _SP
+        root = str(_SP.RUNTIME_DIR)
+    except Exception:
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     for p in (
         os.path.join(root, "data", "escola_ativa.db"),
         os.path.join(root, "escola_ativa.db"),

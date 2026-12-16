@@ -17,7 +17,11 @@ import os
 import random
 
 # Caminho para o arquivo de exceções de frequência
-ATTENDANCE_EXCEPTIONS_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "repo", "plugins", "attendance_exceptions.json")
+try:
+    import sysava_paths as _SP
+    ATTENDANCE_EXCEPTIONS_PATH = os.path.join(str(_SP.DATA_DIR), "repo", "plugins", "attendance_exceptions.json")
+except Exception:
+    ATTENDANCE_EXCEPTIONS_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "repo", "plugins", "attendance_exceptions.json")
 
 def adicionar_aluno_excecao_frequencia(username: str, nome_aluno: str, ra: str, turma: str = "geral", status: str = "Falta"):
     """Adiciona um aluno ao arquivo de exceções de frequência (attendance_exceptions.json)."""

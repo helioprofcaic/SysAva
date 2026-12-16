@@ -106,6 +106,15 @@ restaura só as 21 (25.228 linhas).
 `student_scores` **não** serão recriadas no Supabase. Os JSONs continuam como
 estão (memória da automação).
 
+**✅ Fase 2b — aplicada em 2026-12-11:** as 3 tabelas **realmente mortas** e vazias
+(`qualitative_points`, `grade_milestones`, `user_reminders`) foram **removidas do
+SQLite local** por `scripts/limpar_tabelas_legado.py` (backup
+`escola_ativa.db.bak_limpa_legado_*`). As demais "locais" **continuam** porque são
+usadas: `aula_sequence_map`, `blocked_dates`, `discipline_aliases` e
+`turma_disciplina_config` pelo **Planejamento/Registro**; `settings` e
+`registration_queue` pela **API local** (`apps/api`); `student_grades` pelo
+**grade_scraper**; `user_profiles` por `services/database.py`.
+
 **⏳ Fase 3 — adiada (após a migração):** unificar as 3 tabelas de config e
 consolidar as representações de nota.
 

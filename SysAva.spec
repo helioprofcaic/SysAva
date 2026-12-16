@@ -1,18 +1,69 @@
 # -*- mode: python ; coding: utf-8 -*-
+import os
+import sys
 
+try:
+    ROOT = os.path.abspath(SPECPATH)
+except NameError:
+    ROOT = os.path.abspath(os.getcwd())
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+from PyInstaller.utils.hooks import collect_all, collect_submodules
+
+datas = []
+binaries = []
+hiddenimports = []
+
+# Entrypoint Python + recursos (sem dados/segredos/plugins: plugins são instalados à parte)
+for arq, dest in (
+    ("app.py", "."),
+    (os.path.join("assets", "logo_sysava.png"), "assets"),
+    (os.path.join("assets", "sysava.ico"), "assets"),
+    (os.path.join(".streamlit", "config.toml"), ".streamlit"),
+):
+    src = os.path.join(ROOT, arq)
+    if os.path.isfile(src):
+        datas.append((src, dest))
+
+for pkg in ("streamlit", "webview", "pandas", "pyarrow", "altair", "tornado",
+            "requests", "httpx", "supabase", "postgrest", "storage3",
+            "pdfplumber", "pypdf", "PIL", "bcrypt", "psutil", "dotenv",
+            "openai", "plotly", "jinja2", "flask", "fastapi", "uvicorn",
+            "streamlit_pdf_viewer", "streamlit_javascript",
+            "googleapiclient", "google_auth_oauthlib", "google.auth",
+            "google.genai", "google.generativeai", "anyio", "starlette"):
+    try:
+        d, b, h = collect_all(pkg)
+        datas += d
+        binaries += b
+        hiddenimports += h
+    except Exception:
+        pass
+
+for local_pkg in ("views", "services"):
+    try:
+        hiddenimports += collect_submodules(local_pkg)
+    except Exception:
+        pass
+hiddenimports += [
+    "sysava_paths", "sysava_desktop", "config", "app",
+    "views.home", "views.aulas", "views.forum", "views.quiz", "views.avaliacoes",
+    "views.admin", "views.login", "views.register", "views.gerador_aulas",
+    "views.plugins", "views.portal", "views.usuarios",
+]
 
 a = Analysis(
-    ['app.py'],
-    pathex=[],
-    binaries=[],
-    datas=[('views', 'views'), ('services', 'services'), ('data', 'data'), ('.streamlit', '.streamlit')],
-    hiddenimports=['streamlit', 'streamlit.components.v1','charset_normalizer.md__mypyc', 'pycparser.lextab', 'pycparser.yacctab'],
+    [os.path.join(ROOT, "sysava_desktop.py")],
+    pathex=[ROOT],
+    binaries=binaries,
+    datas=datas,
+    hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=["tests", "pytest", "tkinter", "matplotlib", "llama_cpp"],
     noarchive=False,
-    optimize=0,
 )
 pyz = PYZ(a.pure)
 
@@ -21,17 +72,14 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name='SysAva',
+    name="SysAva",
+    icon=os.path.join(ROOT, "assets", "sysava.ico"),
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
     upx=True,
-    console=True,
+    console=False,
     disable_windowed_traceback=False,
-    argv_emulation=False,
-    target_arch=None,
-    codesign_identity=None,
-    entitlements_file=None,
 )
 coll = COLLECT(
     exe,
@@ -40,5 +88,5 @@ coll = COLLECT(
     strip=False,
     upx=True,
     upx_exclude=[],
-    name='SysAva',
+    name="SysAva",
 )

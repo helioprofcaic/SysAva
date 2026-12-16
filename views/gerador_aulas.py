@@ -17,7 +17,11 @@ def _is_local_mode() -> bool:
     cloud_markers = ("STREAMLIT_SHARING_MODE", "IS_STREAMLIT_CLOUD", "STREAMLIT_CLOUD")
     if any(os.environ.get(marker) for marker in cloud_markers):
         return False
-    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    try:
+        import sysava_paths as _SP
+        project_root = str(_SP.RUNTIME_DIR)
+    except Exception:
+        project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     return os.path.exists(os.path.join(project_root, ".env"))
 
 

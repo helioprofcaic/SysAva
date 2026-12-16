@@ -1,0 +1,10 @@
+{
+  "id": "agenda",
+  "nome": "Agenda",
+  "versao": "1.0.0",
+  "entrypoint": "agenda.py",
+  "entry": "show_agenda",
+  "aba": "Agenda",
+  "descricao": "Agenda de aulas e compromissos.",
+  "min_sysava": "1.0"
+}
