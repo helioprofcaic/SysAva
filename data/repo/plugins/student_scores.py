@@ -17,6 +17,7 @@ import pandas as pd
 from datetime import datetime
 from io import BytesIO
 from services.contexto_aulas import normalizar_para_matching
+from services import notas_recuperacao as rec_svc
 
 # Tenta importar Matplotlib para geração de PNG
 try:
@@ -26,13 +27,25 @@ except ImportError:
     MATPLOTLIB_AVAILABLE = False
 
 # --- Configurações de Caminho ---
-PLUGIN_DIR = os.path.dirname(__file__)
+try:
+    import sysava_paths as _SP
+    PLUGIN_DIR = str(_SP.LEGACY_PLUGINS_DIR)
+    project_root = str(_SP.RUNTIME_DIR)
+except Exception:
+    PLUGIN_DIR = os.path.dirname(__file__)
+    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
 SCORES_FILE = os.path.join(PLUGIN_DIR, "student_scores.json")
 ATTENDANCE_FILE = os.path.join(PLUGIN_DIR, "student_attendance.json")
 
 # Adiciona o diretório raiz do projeto ao sys.path para garantir que os módulos sejam encontrados.
 # O script está em 'data/repo/plugins', então subimos 3 níveis para chegar à raiz.
-project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
+try:
+    import sysava_paths as _SP
+    project_root = str(_SP.RUNTIME_DIR)
+    PLUGIN_DIR = str(_SP.LEGACY_PLUGINS_DIR)
+except Exception:
+    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
+    PLUGIN_DIR = os.path.dirname(__file__)
 if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
@@ -121,8 +134,77 @@ def save_json(file_path, data):
         with open(file_path, 'w', encoding='utf-8') as f:
             json.dump(_sem_nan(data), f, indent=4, ensure_ascii=False,
                       allow_nan=False)
+        if os.path.abspath(file_path) == os.path.abspath(SCORES_FILE):
+            try:
+                rec_svc.espelhar_sqlite(data, _db_local_path())
+            except Exception as e:
+                log_message(f"Aviso: não foi possível espelhar notas no SQLite: {e}", "warning")
     except Exception as e:
         log_message(f"Erro ao salvar JSON: {e}", "error")
+
+
+def _db_local_path() -> str:
+    try:
+        import sysava_paths as _SP
+        return os.path.join(str(_SP.DATA_DIR), "escola_ativa.db")
+    except Exception:
+        return os.path.join(project_root, "data", "escola_ativa.db")
+
+
+def _fetch_all_rows(table: str, cols: str, page: int = 1000) -> list[dict]:
+    rows = []
+    start = 0
+    while True:
+        q = db.supabase.table(table).select(cols).order("id").range(start, start + page - 1)
+        data = q.execute().data or []
+        rows.extend(data)
+        if len(data) < page:
+            break
+        start += page
+    return rows
+
+
+def _baixar_supabase() -> tuple[list[dict], list[dict]]:
+    assessments = _fetch_all_rows("assessments", "id,subject_id,type,title,created_at")
+    submissions = _fetch_all_rows(
+        "student_assessments",
+        "id,assessment_id,user_username,score,status,submitted_at",
+    )
+    return assessments, submissions
+
+
+def _persistir_caderno(all_scores_data: dict) -> tuple[str | None, int]:
+    backup = rec_svc.salvar_scores_json(SCORES_FILE, all_scores_data)
+    linhas = rec_svc.espelhar_sqlite(all_scores_data, _db_local_path())
+    return backup, linhas
+
+
+def _submissoes_para_sugestao(subs: list[dict]) -> list[dict]:
+    saida = []
+    for s in subs or []:
+        info = s.get("app_users") or {}
+        ra = info.get("username") or s.get("user_username") or ""
+        saida.append({
+            "assessment_id": s.get("assessment_id"),
+            "user_username": ra,
+            "score": s.get("score"),
+            "status": s.get("status"),
+            "submitted_at": s.get("submitted_at"),
+        })
+    return saida
+
+
+def _rotulo_trimestres(trimestres: list[int]) -> str:
+    return ", ".join(f"T{int(t)}" for t in trimestres)
+
+
+def _gravar_trim(s_json: dict, sid_str: str, tri: str, n1, n2, n3) -> None:
+    existente = s_json.setdefault("subjects", {}).setdefault(sid_str, {}).get(tri, {})
+    novo = {"N1": n1, "N2": n2, "N3": n3}
+    if isinstance(existente, dict) and existente.get("RPT") not in (None, ""):
+        novo["RPT"] = existente["RPT"]
+    s_json["subjects"][sid_str][tri] = novo
+
 
 def clean_col_label_for_export(col_name: str) -> str:
     """Higieniza e formata os cabeçalhos para o relatório exportado (sem emojis que quebram fontes)."""
@@ -656,6 +738,7 @@ def show_student_scores():
         
         # Inicializa variáveis locais para evitar NameError
         nm1, nm2, nm3, nm4, nm5, nm6, nm7, nm8, nm9 = 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+        rpt1 = rpt2 = rpt3 = None
         outros1, outros2 = 0.0, 0.0
         manual_score, manual_grade = 0.0, ""
 
@@ -698,6 +781,7 @@ def show_student_scores():
             t1_data = sub_data.get("T1", {})
             t2_data = sub_data.get("T2", {})
             t3_data = sub_data.get("T3", {})
+            rpt1, rpt2, rpt3 = t1_data.get("RPT"), t2_data.get("RPT"), t3_data.get("RPT")
 
             # Lógica de retrocompatibilidade: Tenta ler a nova estrutura aninhada.
             # Se falhar, lê a estrutura antiga (nm1, nm2, etc.) para não perder dados.
@@ -782,6 +866,10 @@ def show_student_scores():
             "NM7": t3_notes[0],
             "NM8": t3_notes[1],
             "NM9": t3_notes[2],
+            # Recuperações (RPT)
+            "RPT1": rpt1,
+            "RPT2": rpt2,
+            "RPT3": rpt3,
             "Média": media_exibida,
             "📝 Final": _to_float(manual_score),
             "🎓 Conc.": manual_grade if manual_grade is not None else "",
@@ -795,14 +883,21 @@ def show_student_scores():
 
     # Define quais colunas de nota devem ser visíveis
     visible_notes = []
+    visible_rpts = []
     if selected_trim == "1º Trimestre":
         visible_notes = ["NM1", "NM2", "NM3"]
+        visible_rpts = ["RPT1"]
     elif selected_trim == "2º Trimestre":
         visible_notes = ["NM4", "NM5", "NM6"]
+        visible_rpts = ["RPT2"]
     elif selected_trim == "3º Trimestre":
         visible_notes = ["NM7", "NM8", "NM9"]
+        visible_rpts = ["RPT3"]
     else: # Visão Geral
         visible_notes = [f"NM{i}" for i in range(1, 10)]
+        visible_rpts = ["RPT1", "RPT2", "RPT3"]
+    if selected_subject_id is None:
+        visible_rpts = []
 
     col_cfg = {
         "Username": None,
@@ -820,6 +915,10 @@ def show_student_scores():
         "NM7": st.column_config.NumberColumn("N1 (T3)", help="Nota 1 do 3º Trimestre", min_value=0.0, max_value=10.0, format="%.2f"),
         "NM8": st.column_config.NumberColumn("N2 (T3)", help="Nota 2 do 3º Trimestre", min_value=0.0, max_value=10.0, format="%.2f"),
         "NM9": st.column_config.NumberColumn("N3 (T3)", help="Nota 3 do 3º Trimestre", min_value=0.0, max_value=10.0, format="%.2f"),
+        # Recuperações (RPT)
+        "RPT1": st.column_config.NumberColumn("RPT (T1)", help="Nota de recuperação do 1º trimestre (mínimo 6,0)", min_value=6.0, max_value=10.0, format="%.2f"),
+        "RPT2": st.column_config.NumberColumn("RPT (T2)", help="Nota de recuperação do 2º trimestre (mínimo 6,0)", min_value=6.0, max_value=10.0, format="%.2f"),
+        "RPT3": st.column_config.NumberColumn("RPT (T3)", help="Nota de recuperação do 3º trimestre (mínimo 6,0)", min_value=6.0, max_value=10.0, format="%.2f"),
 
         "Média": st.column_config.NumberColumn("Média Final", disabled=True, format="%.2f"),
         "📝 Final": st.column_config.NumberColumn("Nota Final", help="Nota final manual, se necessário", min_value=0.0, step=0.1, format="%.2f"),
@@ -827,7 +926,7 @@ def show_student_scores():
         "⭐ Qualit.": st.column_config.NumberColumn("Qualitativo", help="Pontos qualitativos acumulados", disabled=True, format="%.1f"),
     }
 
-    col_order = ["Nome", "🌐 Engaj."] + visible_notes + ["Média", "📝 Final", "🎓 Conc.", "⭐ Qualit."]
+    col_order = ["Nome", "🌐 Engaj."] + visible_notes + visible_rpts + ["Média", "📝 Final", "🎓 Conc.", "⭐ Qualit."]
 
     edited_df = st.data_editor(
         df_scores,
@@ -861,11 +960,22 @@ def show_student_scores():
                     s_json["subjects"][sid_str]["grade"] = row["🎓 Conc."]
                     
                     if "NM1" in row and "NM2" in row and "NM3" in row:
-                        s_json["subjects"][sid_str]["T1"] = {"N1": round(row["NM1"], 2), "N2": round(row["NM2"], 2), "N3": round(row["NM3"], 2)}
+                        _gravar_trim(s_json, sid_str, "T1", round(row["NM1"], 2), round(row["NM2"], 2), round(row["NM3"], 2))
                     if "NM4" in row and "NM5" in row and "NM6" in row:
-                        s_json["subjects"][sid_str]["T2"] = {"N1": round(row["NM4"], 2), "N2": round(row["NM5"], 2), "N3": round(row["NM6"], 2)}
+                        _gravar_trim(s_json, sid_str, "T2", round(row["NM4"], 2), round(row["NM5"], 2), round(row["NM6"], 2))
                     if "NM7" in row and "NM8" in row and "NM9" in row:
-                        s_json["subjects"][sid_str]["T3"] = {"N1": round(row["NM7"], 2), "N2": round(row["NM8"], 2), "N3": round(row["NM9"], 2)}
+                        _gravar_trim(s_json, sid_str, "T3", round(row["NM7"], 2), round(row["NM8"], 2), round(row["NM9"], 2))
+                    for tri_key, col_rpt in (("T1", "RPT1"), ("T2", "RPT2"), ("T3", "RPT3")):
+                        if col_rpt not in row:
+                            continue
+                        valor = row.get(col_rpt)
+                        if valor is None or pd.isna(valor):
+                            continue
+                        nota_rpt = rec_svc.nota_recuperacao(valor)
+                        if nota_rpt is None:
+                            st.warning(f"RPT de {row['Nome']} em {tri_key} ignorada: informe nota entre 6,0 e 10,0.")
+                            continue
+                        s_json["subjects"][sid_str].setdefault(tri_key, {"N1": 0.0, "N2": 0.0, "N3": 0.0})["RPT"] = nota_rpt
             
             save_json(SCORES_FILE, all_scores_data)
             st.cache_data.clear() # Limpa o cache para mostrar os novos dados após salvar
@@ -896,9 +1006,12 @@ def show_student_scores():
                     if "NM3" in row: n3 = round(row["NM3"], 2)
                     elif "N3" in t1_d: n3 = t1_d["N3"]
 
-                    s_json["subjects"][sid_str]["T1"] = {"N1": n1, "N2": n2, "N3": n3}
-                    s_json["subjects"][sid_str]["T2"] = {"N1": n1, "N2": n2, "N3": n3}
-                    s_json["subjects"][sid_str]["T3"] = {"N1": n1, "N2": n2, "N3": n3}
+                    for _dest in ("T1", "T2", "T3"):
+                        _exist = s_json["subjects"][sid_str].get(_dest, {})
+                        _novo = {"N1": n1, "N2": n2, "N3": n3}
+                        if isinstance(_exist, dict) and _exist.get("RPT") not in (None, ""):
+                            _novo["RPT"] = _exist["RPT"]
+                        s_json["subjects"][sid_str][_dest] = _novo
                 
                 # Espelho geral
                 s_json["overall_nm1"], s_json["overall_nm4"], s_json["overall_nm7"] = n1, n1, n1
@@ -913,15 +1026,107 @@ def show_student_scores():
 
     st.divider()
 
+    # --- CONSOLIDAÇÃO LOCAL (SUPABASE -> JSON + SQLITE) ---
+    with st.expander("☁️ Consolidar dados locais (baixar notas e recuperações do Supabase)", expanded=False):
+        st.caption(
+            "Baixa as notas e recuperações atuais do Supabase para o caderno JSON e espelha no SQLite local. "
+            "**Não sobrescreve** notas/RPT já preenchidos; recuperações abaixo de 6,0 são descartadas. "
+            "RM que abrange T1/T2/T3 pede confirmação para replicar."
+        )
+        msg_sync = st.session_state.pop("notas_sync_msg", "")
+        if msg_sync:
+            st.success(msg_sync)
+        if st.button("Baixar / consolidar agora", type="primary", key="btn_sync_notas_supabase"):
+            if not db or not db.is_db_connected():
+                st.error("Banco não conectado. Não foi possível baixar os dados do Supabase.")
+            else:
+                try:
+                    with st.spinner("Baixando avaliações e recuperações do Supabase..."):
+                        assessments, submissions = _baixar_supabase()
+                        rel = rec_svc.sincronizar_scores(all_scores_data, assessments, submissions)
+                        rec_svc.salvar_snapshot_avaliacoes(
+                            os.path.join(PLUGIN_DIR, "avaliacoes_sysava.json"),
+                            assessments, submissions,
+                        )
+                        backup, linhas = _persistir_caderno(all_scores_data)
+                    n = rel["notas"]
+                    r = rel["recuperacoes"]
+                    pend = rel.get("pendentes") or []
+                    st.session_state["notas_rec_pendentes"] = pend
+                    st.session_state["notas_sync_msg"] = (
+                        f"Consolidação concluída: notas {n['aplicadas']} aplicada(s), "
+                        f"{n['preservadas']} preservada(s); recuperações {r['aplicadas']} célula(s) "
+                        f"aplicada(s), {r['preservadas']} preservada(s), {r['descartadas']} descartada(s) "
+                        f"abaixo de 6,0; {len(pend)} pendente(s) de confirmação; SQLite espelhado "
+                        f"com {linhas} linha(s)."
+                    )
+                    st.cache_data.clear()
+                    st.rerun()
+                except Exception as exc:
+                    st.error(f"Falha ao consolidar dados: {exc}")
+        pendentes = st.session_state.get("notas_rec_pendentes") or []
+        if pendentes:
+            st.warning(
+                f"{len(pendentes)} avaliação(ões) de recuperação abrangem T1/T2/T3 ou não informam "
+                "o trimestre. Abra cada uma e confirme os trimestres para replicar."
+            )
+            for sug in pendentes:
+                aid = str(sug.get("assessment_id"))
+                detectados = list(sug.get("trimestres_detectados") or [])
+                padrao = detectados if len(detectados) > 1 else []
+                with st.expander(
+                    f"[{sug.get('tipo')}] {sug.get('titulo')} — disciplina {sug.get('subject_id')} "
+                    f"({len(sug.get('alunos') or {})} aluno(s) ≥ 6,0)",
+                    expanded=False,
+                ):
+                    if len(detectados) > 1:
+                        st.info(
+                            f"Detectado no título: {_rotulo_trimestres(detectados)}. "
+                            "Confirme os trimestres para replicar a RPT (só preenche onde estiver vazio)."
+                        )
+                    else:
+                        st.info("Trimestre não identificado no título/tipo. Escolha os trimestres para replicar.")
+                    if sug.get("descartados"):
+                        st.caption(f"{len(sug.get('descartados') or {})} aluno(s) abaixo de 6,0 descartado(s).")
+                    trims_p = st.multiselect(
+                        "Replicar RPT para",
+                        [1, 2, 3],
+                        default=padrao,
+                        format_func=lambda t: f"T{int(t)}",
+                        key=f"rec_pend_sel_{aid}",
+                    )
+                    if st.button(
+                        "Aplicar esta recuperação",
+                        key=f"rec_pend_apply_{aid}",
+                        disabled=not trims_p,
+                    ):
+                        rel_p = rec_svc.aplicar_recuperacoes(
+                            all_scores_data, [sug], trimestres_por_avaliacao={aid: trims_p},
+                        )
+                        backup_p, linhas_p = _persistir_caderno(all_scores_data)
+                        st.session_state["notas_rec_pendentes"] = [
+                            x for x in pendentes if str(x.get("assessment_id")) != aid
+                        ]
+                        st.session_state["notas_sync_msg"] = (
+                            f"Recuperação '{sug.get('titulo')}': {rel_p['aplicadas']} célula(s) aplicada(s), "
+                            f"{rel_p['preservadas']} preservada(s), {rel_p['descartadas']} descartada(s); "
+                            f"SQLite espelhado com {linhas_p} linha(s)."
+                        )
+                        st.cache_data.clear()
+                        st.rerun()
+
+    st.divider()
+
     # --- ASSISTENTE DE LANÇAMENTO E COMPOSIÇÃO DE NOTAS ---
     with st.expander("⚡ Assistente de Lançamento e Composição de Notas", expanded=False):
         if selected_subject_id is None:
             st.info("💡 Selecione uma disciplina específica no menu lateral para importar notas de avaliações ou compor notas por engajamento/qualitativo.")
         else:
-            tab_asmt, tab_compose, tab_rep_trim = st.tabs([
+            tab_asmt, tab_compose, tab_rep_trim, tab_rec = st.tabs([
                 "📝 Importar Avaliação (Provas/AVs)",
                 "🏆 Compor Nota (Engajamento + Qualitativo)",
-                "🔄 Replicar Disciplina Mensal"
+                "🔄 Replicar Disciplina Mensal",
+                "♻️ Recuperações (RM)",
             ])
 
             # --- ABA 1: IMPORTAR AVALIAÇÃO DO BANCO ---
@@ -1228,7 +1433,11 @@ def show_student_scores():
                             n3 = src_data.get("N3", 0.0)
 
                             for dest_t in active_targets:
-                                st_json["subjects"][sid_str][dest_t] = {"N1": n1, "N2": n2, "N3": n3}
+                                _exist = st_json["subjects"][sid_str].get(dest_t, {})
+                                _novo = {"N1": n1, "N2": n2, "N3": n3}
+                                if isinstance(_exist, dict) and _exist.get("RPT") not in (None, ""):
+                                    _novo["RPT"] = _exist["RPT"]
+                                st_json["subjects"][sid_str][dest_t] = _novo
                                 if dest_t == "T1":
                                     st_json["overall_nm1"], st_json["overall_nm2"], st_json["overall_nm3"] = n1, n2, n3
                                 elif dest_t == "T2":
@@ -1242,6 +1451,108 @@ def show_student_scores():
                         st.cache_data.clear()
                         st.success(f"🎉 Notas N1, N2 e N3 replicadas de {src_code} para {', '.join(active_targets)} para {count_rep} aluno(s)!")
                         st.rerun()
+
+            # --- ABA 4: RECUPERAÇÕES (RM/RECUP) ---
+            with tab_rec:
+                st.markdown("##### ♻️ Recuperações (RM/RECUP) do Supabase")
+                st.caption(
+                    "Sugere a maior nota entre as tentativas. Só entram notas ≥ 6,0; "
+                    "RPT já preenchido não é sobrescrito. Se a avaliação abranger T1/T2/T3, "
+                    "será pedido confirmar os trimestres para replicar."
+                )
+                msg_rec = st.session_state.pop("notas_rec_msg", "")
+                if msg_rec:
+                    st.success(msg_rec)
+                if not db or not db.is_db_connected():
+                    st.warning("Banco não conectado. Não foi possível consultar as recuperações.")
+                else:
+                    try:
+                        raw_asmts_rec = db.get_assessments_by_subject(selected_subject_id)
+                    except Exception as exc:
+                        raw_asmts_rec = []
+                        st.warning(f"Erro ao consultar avaliações: {exc}")
+                    sugestoes_rec = []
+                    for a in raw_asmts_rec:
+                        if not rec_svc.eh_recuperacao(a):
+                            continue
+                        try:
+                            subs_raw = db.get_assessment_submissions_with_users(a["id"])
+                        except Exception:
+                            subs_raw = []
+                        subs_norm = _submissoes_para_sugestao(subs_raw)
+                        for s in subs_norm:
+                            s["assessment_id"] = a["id"]
+                        sug = rec_svc.montar_sugestao_recuperacao(a, subs_norm)
+                        if sug.get("alunos") or sug.get("descartados"):
+                            sugestoes_rec.append(sug)
+                    if not sugestoes_rec:
+                        st.info("Nenhuma avaliação de recuperação (RM/RECUP) com submissões para esta disciplina.")
+                    for sug in sugestoes_rec:
+                        aid = str(sug.get("assessment_id"))
+                        titulo = sug.get("titulo") or f"Avaliação #{aid}"
+                        qtd_validos = len(sug.get("alunos") or {})
+                        qtd_desc = len(sug.get("descartados") or {})
+                        with st.expander(f"[{sug.get('tipo')}] {titulo} — {qtd_validos} aluno(s) com nota ≥ 6,0", expanded=False):
+                            if qtd_desc:
+                                st.warning(f"{qtd_desc} aluno(s) com nota abaixo de 6,0 foram descartados (devem repetir).")
+                            sid_sug = str(sug.get("subject_id") or "")
+                            preview = []
+                            for ra, info in (sug.get("alunos") or {}).items():
+                                aluno = all_scores_data.get("students_data", {}).get(str(ra)) or {}
+                                subj = (aluno.get("subjects") or {}).get(sid_sug, {})
+                                atuais = []
+                                for t in (1, 2, 3):
+                                    v = (subj.get(f"T{t}") or {}).get("RPT")
+                                    if v not in (None, ""):
+                                        atuais.append(f"T{t}={v}")
+                                preview.append({
+                                    "RA": ra,
+                                    "Aluno": aluno.get("name") or ra,
+                                    "Nota": info.get("nota") if isinstance(info, dict) else info,
+                                    "Tentativas": info.get("tentativas", 1) if isinstance(info, dict) else 1,
+                                    "Última tentativa": (info.get("ultima_em") or "")[:19].replace("T", " ") if isinstance(info, dict) else "",
+                                    "RPT atual (preservar)": ", ".join(atuais) if atuais else "—",
+                                })
+                            if preview:
+                                st.dataframe(pd.DataFrame(preview), hide_index=True, use_container_width=True)
+                            detectados = list(sug.get("trimestres_detectados") or [])
+                            if sug.get("requer_confirmacao"):
+                                if len(detectados) > 1:
+                                    st.warning(
+                                        f"Esta avaliação abrange {_rotulo_trimestres(detectados)}. "
+                                        "Confirme abaixo os trimestres para replicar a RPT."
+                                    )
+                                    padrao = detectados
+                                else:
+                                    st.warning("Não foi possível identificar um trimestre único no título/tipo. Escolha os trimestres.")
+                                    padrao = []
+                                trims_sel = st.multiselect(
+                                    "Replicar RPT para",
+                                    [1, 2, 3],
+                                    default=padrao,
+                                    format_func=lambda t: f"T{int(t)}",
+                                    key=f"rec_tab_sel_{selected_subject_id}_{aid}",
+                                )
+                            else:
+                                trims_sel = detectados
+                                st.caption(f"Trimestre detectado: T{trims_sel[0]}.")
+                            if st.button(
+                                f"Aplicar recuperação — {titulo}",
+                                key=f"rec_tab_apply_{selected_subject_id}_{aid}",
+                                disabled=not trims_sel,
+                            ):
+                                rel_a = rec_svc.aplicar_recuperacoes(
+                                    all_scores_data, [sug], trimestres_por_avaliacao={aid: trims_sel},
+                                )
+                                backup_a, linhas_a = _persistir_caderno(all_scores_data)
+                                st.session_state["notas_rec_msg"] = (
+                                    f"Recuperação '{titulo}': {rel_a['aplicadas']} célula(s) aplicada(s), "
+                                    f"{rel_a['preservadas']} preservada(s) (já preenchidas), "
+                                    f"{rel_a['descartadas']} descartada(s) (< 6,0); "
+                                    f"SQLite espelhado com {linhas_a} linha(s)."
+                                )
+                                st.cache_data.clear()
+                                st.rerun()
 
     st.divider()
 

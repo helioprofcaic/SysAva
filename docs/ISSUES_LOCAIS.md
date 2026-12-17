@@ -254,6 +254,7 @@ Formato de ID: `IS-NNN`.
 | IS-221 | Export do Supabase 2026 (32 tabelas, 44.885 linhas) + validação round-trip + limpeza das 3 tabelas legadas vazias (`qualitative_points`, `grade_milestones`, `user_reminders`) | 🟢 | 2026-12-11 |
 | IS-222 | Isadora (I-B): NM registradas (provas 15/12 + 0→4) nos 3 tri e RPT de POO (10) nos 3 tri; PE (9) bloqueado pelo portal (RPT disabled) | 🟢 | 2026-12-15 |
 | IS-223 | Importação/exportação de cadastros prof_iseduc ↔ SysAva (admin + CLI dry-run/apply + serviço idempotente) | 🟢 | 2026-12-15 |
+| IS-224 | Plugin Notas: campo RPT (T1/T2/T3) + consolidação Supabase → JSON/SQLite (não sobrescreve; RPT ≥ 6,0; T1/T2/T3 pede replicação) | 🟢 | 2026-12-16 |
 
 ---
 
@@ -8453,3 +8454,46 @@ dry-run de importação reconheceu todos como existentes (0 novos). Teste de
 **Como validar:** Admin → Configuração → bloco 5 (upload/prévia) ou
 `python scripts\importar_cadastros_prof_iseduc.py --file <pacote.zip>`; para
 gravar, adicionar `--apply`.
+
+---
+
+## IS-224 - Plugin Notas: recuperações (RPT) e consolidação local via Supabase 🟢
+
+**Pedido:** criar o campo de recuperações no plugin de Notas e consolidar os
+dados locais baixando notas e recuperações do Supabase para os JSONs, com
+redundância no SQLite. Regras: não sobrescrever valores existentes, aceitar
+apenas recuperação ≥ 6,0 (abaixo descarta e o aluno deve repetir) e pedir
+confirmação para replicar quando a avaliação abranger T1/T2/T3.
+
+**Implementação:**
+- `services/notas_recuperacao.py`: detecção de RM/RECUP, leitura de trimestre
+  (T1/T2/T3/TRIMESTRAL), melhor nota entre tentativas, descarte de nota abaixo
+  de 6,0, mapeamento de avaliações regulares (`T1_N1`…`MN1`…), aplicação sem
+  sobrescrever, snapshot JSON e espelho SQLite (`student_scores_mirror`).
+- `plugins/notas/student_scores.py`: colunas `RPT1/RPT2/RPT3` no quadro
+  (grava em `T1/T2/T3.RPT`), preservação de RPT ao salvar/replicar N1–N3,
+  espelho automático no SQLite ao salvar o caderno, expander
+  **“Consolidar dados locais (baixar notas e recuperações do Supabase)”** e aba
+  **“♻️ Recuperações (RM)”** no Assistente de Lançamento.
+- `tests/test_notas_recuperacao.py`: 5 testes cobrindo detecção, nota mínima,
+  tentativas, não sobrescrita, confirmação T1/T2/T3, notas regulares, backup
+  JSON e espelho SQLite.
+- Snapshot bruto gerado na consolidação: `data/repo/plugins/avaliacoes_sysava.json`.
+- SQLite local: tabela `student_scores_mirror` com `username, subject_id,
+  trimestre, n1, n2, n3, rpt, atualizado_em`.
+
+**Regras aplicadas:**
+- Importação/consolidação nunca sobrescreve N1–N3/RPT já preenchidos (valores
+  zero/ausentes contam como vazios).
+- Recuperação com nota < 6,0 é descartada; 6,0 ou mais entra.
+- RM com T1/T2/T3 (ou sem trimestre identificável) não é aplicada sozinha:
+  a tela pede os trimestres e só replica após confirmação.
+
+**Validação:** `pytest tests/test_notas_recuperacao.py -q` → 5 passed;
+simulação em cópia do caderno com leitura real do Supabase reconheceu as duas
+recuperações de hoje da Paula (ids 91/92, pendentes de confirmação T1/T2/T3).
+Nenhum dado real do caderno foi alterado na simulação.
+
+**Pendências:** reconstruir/reinstalar o plugin Notas no SysAva congelado;
+o prof_iseduc ainda precisa aprender a ler o campo `RPT` (fora do escopo desta
+tarefa).

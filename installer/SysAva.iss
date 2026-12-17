@@ -1,5 +1,5 @@
 #define MyAppName "SysAva"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.0.3"
 #define MyAppPublisher "SysAva"
 #define MyAppExeName "SysAva.exe"
 
