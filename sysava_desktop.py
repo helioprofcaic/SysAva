@@ -43,6 +43,15 @@ def _health_ok(porta: int) -> bool:
 
 
 def _rodar_modulo(modulo: str, argumentos: list[str]) -> int:
+    cwd = os.getcwd()
+    if cwd not in sys.path:
+        sys.path.insert(0, cwd)
+    alvo = Path(cwd) / f"{modulo}.py"
+    if alvo.is_file():
+        import runpy
+        sys.argv = [str(alvo), *list(argumentos or [])]
+        runpy.run_path(str(alvo), run_name="__main__")
+        return 0
     import importlib
     mod = importlib.import_module(modulo)
     return int(mod.main(argumentos) or 0)

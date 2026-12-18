@@ -153,7 +153,13 @@ def start_receiver():
         log_path = os.path.join(PLUGIN_DIR, "receiver_errors.log")
         with open(log_path, "a") as f:
             f.write(f"\n--- Início do Log: {datetime.now()} ---\n")
-            return subprocess.Popen([sys.executable, receiver_path], cwd=PLUGIN_DIR, stdout=f, stderr=f)
+            cmd = [sys.executable, receiver_path]
+            if getattr(sys, "frozen", False):
+                cmd = [sys.executable, "--run-module", "lab_receiver"]
+            kwargs = {"cwd": PLUGIN_DIR, "stdout": f, "stderr": f}
+            if os.name == "nt":
+                kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            return subprocess.Popen(cmd, **kwargs)
     return None
 
 start_receiver()

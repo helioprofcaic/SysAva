@@ -99,6 +99,40 @@ if (-not $SkipPlugins) {
         Copy-Item -Recurse -Force $src $dst
         Get-ChildItem -Recurse -Force $dst -Directory -Filter "__pycache__" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
     }
+
+    # Runtime do monitor (receiver/agente/tela/bandejas) - copia limpa, sem dados locais
+    $monSrc = Join-Path $Root "data\repo\plugins\monitor"
+    $monDst = Join-Path $stage "monitor_runtime"
+    New-Item -ItemType Directory -Path $monDst -Force | Out-Null
+    $monitorRuntime = @(
+        "lab_receiver.py", "audit_log.py", "lab_agent.py", "lab_agent.ps1",
+        "instalar_tela_sysava.ps1", "sysava_lock.ps1", "aplicar_papel_parede.ps1",
+        "aplicar_dns_seguro.ps1", "bloquear_hosts.ps1", "bloquear_hosts.bat",
+        "INICIAR_SERVIDOR.ps1", "INICIAR_SERVIDOR.bat", "instalar_servidor_auto.ps1",
+        "instalar_servidor_auto.bat", "servidor_watchdog.ps1", "reiniciar_servidor.ps1",
+        "reiniciar_servidor.bat", "parar_servidor.ps1", "PARAR_SERVIDOR.bat",
+        "diagnostico_servidor.ps1", "diagnostico_servidor.bat", "descobrir_servidor.ps1",
+        "corrigir_acesso_pc01.ps1", "CORRIGIR_ACESSO_PC01.bat", "ATUALIZAR_PC01.bat",
+        "ATUALIZAR_PC01.txt", "definir_volume.ps1", "gerar_logo_sysava.py",
+        "tray_aluno.ps1", "tray_aluno.vbs", "tray_aluno.bat",
+        "tray_servidor.ps1", "tray_servidor.vbs", "tray_servidor.bat",
+        "config.env.example", "logo_sysava.png", "wallpaper_sysava.png",
+        "blocked_apps.json", "acesso_coletivos.json", "lab_labels.json",
+        "site_padrao.json", "sysava_padrao.json", "agenda_telas.json", "scan_config.json",
+        "desinstalar_monitor_sysava.ps1", "check_sysava.bat"
+    )
+    foreach ($f in $monitorRuntime) {
+        $srcF = Join-Path $monSrc $f
+        if (Test-Path -LiteralPath $srcF) {
+            Copy-Item -LiteralPath $srcF -Destination $monDst -Force
+        } else {
+            Write-Host "Aviso: runtime do monitor ausente: $f" -ForegroundColor Yellow
+        }
+    }
+    $monCat = Join-Path $monSrc "categorias"
+    if (Test-Path -LiteralPath $monCat) {
+        Copy-Item -Recurse -Force $monCat (Join-Path $monDst "categorias")
+    }
     Write-Host "==> Plugins preparados em $stage"
 }
 

@@ -2,6 +2,7 @@ bcrypt
 customtkinter
 filelock
 flask
+waitress
 fastapi
 google-api-python-client
 google-auth

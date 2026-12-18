@@ -34,6 +34,7 @@ Name: "planos"; Description: "Planos de Aula TXT (planos)"; Types: full custom
 
 [Files]
 Source: "..\dist\plugins_build\monitor_rede\*"; DestDir: "{app}\monitor_rede"; Components: monitor_rede; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist\plugins_build\monitor_runtime\*"; DestDir: "{userdocs}\SysAva\data\repo\plugins\monitor"; Components: monitor_rede; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\dist\plugins_build\notas\*"; DestDir: "{app}\notas"; Components: notas; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\dist\plugins_build\frequencia\*"; DestDir: "{app}\frequencia"; Components: frequencia; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\dist\plugins_build\grade\*"; DestDir: "{app}\grade"; Components: grade; Flags: ignoreversion recursesubdirs createallsubdirs

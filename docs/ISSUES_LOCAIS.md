@@ -8656,3 +8656,39 @@ sobrescritos pelo script de desinstalação (mesmo hash, 14.600 bytes). O
 PowerShell com 0 erros nos dois scripts; `/download/lab_agent.ps1` (104.937
 bytes) e `/download/instalar_tela_sysava.ps1` (7.021 bytes) conferem com o disco.
 Nos PCs clientes, rodar de novo o `instalar_agente.bat` (ou o comando do /setup).
+
+---
+
+## IS-233 — Build Windows: Monitor/agente não funcionava (runtime ausente e receiver congelado) 🟢
+
+**Sintoma:** no build Windows (SysAva.exe + SysAva_Plugins_Setup.exe), a aba
+Monitor não subia o receiver nem oferecia o agente/tela; o instalador do agente
+também não funcionava (ver IS-232).
+
+**Causa:**
+- O `SysAva_Plugins_Setup.exe` instalava só `plugins/monitor_rede` (UI); o
+  runtime `data/repo/plugins/monitor/` (receiver, agente, tela, bandejas) não
+  era empacotado, então `PLUGIN_DIR` caía em `plugins/monitor_rede` sem
+  `lab_receiver.py`/`lab_agent.ps1`.
+- No executável congelado, `start_receiver()` chamava
+  `[sys.executable, lab_receiver.py]` = `SysAva.exe lab_receiver.py` (abria o
+  shell de novo em vez do receiver); faltava também `filelock`/`waitress` no
+  bundle PyInstaller.
+
+**Mudança:**
+- `scripts/build_sysava.ps1`: etapa que monta `dist/plugins_build/monitor_runtime`
+  com cópia limpa do runtime do monitor (scripts, agente embutido, tela,
+  bandejas, defaults; sem dados locais/logs/segredos).
+- `installer/SysAva_Plugins.iss`: componente `monitor_rede` agora leva também
+  `monitor_runtime` para `Documentos\SysAva\data\repo\plugins\monitor`.
+- `plugins/monitor_rede/lab_monitor.py`: em executável congelado, inicia o
+  receiver com `SysAva.exe --run-module lab_receiver` (sem janela).
+- `sysava_desktop.py`: `--run-module` executa o `.py` do diretório atual com
+  `runpy` (`run_name="__main__"`), mantendo o diretório no `sys.path`.
+- `SysAva.spec` / `requirements.txt`: inclui `filelock` e `waitress` no bundle.
+- Runtime do monitor copiado também em `Documentos\SysAva` desta máquina para
+  teste imediato.
+
+**Validar:** `pytest tests -q` → 44 passed; `SysAva.exe --run-module lab_receiver`
+com `LAB_PORT=5199` respondeu `/health` 200; instaladores regerados
+(`dist\SysAva_Setup.exe` e `dist\SysAva_Plugins_Setup.exe`).

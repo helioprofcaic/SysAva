@@ -36,6 +36,7 @@ for pkg in ("streamlit", "webview", "playwright", "pandas", "pyarrow", "altair",
             "requests", "httpx", "supabase", "postgrest", "storage3",
             "pdfplumber", "pypdf", "PIL", "bcrypt", "psutil", "dotenv",
             "openai", "plotly", "jinja2", "flask", "fastapi", "uvicorn",
+            "filelock", "waitress",
             "streamlit_pdf_viewer", "streamlit_javascript",
             "googleapiclient", "google_auth_oauthlib", "google.auth",
             "google.genai", "google.generativeai", "anyio", "starlette"):
