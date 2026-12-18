@@ -8629,3 +8629,30 @@ indica ao menos uma submissão (status diferente de `pending`) na disciplina.
 **Validar:** conferido nos dados atuais — 42 pares aluno/disciplina com
 submissão no SysAva e sem nota no caderno deixam de ser bloqueados.
 `py_compile` OK.
+
+---
+
+## IS-232 — Instalador do agente (`lab_agent.ps1`) estava como desinstalador 🟢
+
+**Sintoma:** ao tentar instalar/atualizar o agente do Monitor nos PCs, o
+`lab_agent.ps1` baixado do servidor não instalava nada (removia agente/bandeja/
+tela/servidor). O `instalar_tela_sysava.ps1` também estava com o mesmo conteúdo.
+
+**Causa:** em 17/12 07:46 os dois arquivos em `data/repo/plugins/monitor/` foram
+sobrescritos pelo script de desinstalação (mesmo hash, 14.600 bytes). O
+`lab_agent.ps1` perdeu o bloco `$agentCode` com o agente embutido.
+
+**Mudança:**
+- `data/repo/plugins/monitor/lab_agent.ps1`: reconstruído a partir do wrapper
+  versionado (`data/repo/plugins/lab_agent.ps1`) com `$agentCode` em here-string
+  literal (`@'...'@`) contendo o `data/repo/plugins/monitor/lab_agent.py` atual
+  (build 20), mantendo UAC, Python embeddable, dependências e autostart.
+- `data/repo/plugins/monitor/instalar_tela_sysava.ps1`: restaurado a partir da
+  versão versionada (`data/repo/plugins/instalar_tela_sysava.ps1`).
+- Conteúdo de desinstalação preservado em
+  `data/repo/plugins/monitor/desinstalar_monitor_sysava.ps1`.
+
+**Validar:** `pytest tests/test_lab_agent_estrutura.py -q` → 13 passed; parse
+PowerShell com 0 erros nos dois scripts; `/download/lab_agent.ps1` (104.937
+bytes) e `/download/instalar_tela_sysava.ps1` (7.021 bytes) conferem com o disco.
+Nos PCs clientes, rodar de novo o `instalar_agente.bat` (ou o comando do /setup).
