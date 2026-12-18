@@ -82,13 +82,15 @@ def _supabase_credentials():
     if not _SUPABASE_URL or not _SUPABASE_KEY:
         try:
             _SUPABASE_URL = _SUPABASE_URL or st.secrets.get("SUPABASE_URL")
-            _SUPABASE_KEY = _SUPABASE_KEY or st.secrets.get("SUPABASE_KEY")
+            _SUPABASE_KEY = (_SUPABASE_KEY or st.secrets.get("SUPABASE_KEY")
+                             or st.secrets.get("SUPABASE_PUBLISHABLE_KEY"))
         except Exception:
             pass
         if not _SUPABASE_URL:
             _SUPABASE_URL = os.environ.get("SUPABASE_URL")
         if not _SUPABASE_KEY:
-            _SUPABASE_KEY = os.environ.get("SUPABASE_KEY")
+            _SUPABASE_KEY = (os.environ.get("SUPABASE_KEY")
+                             or os.environ.get("SUPABASE_PUBLISHABLE_KEY"))
     return _SUPABASE_URL, _SUPABASE_KEY
 
 

@@ -235,24 +235,29 @@ def show_page():
                 st.markdown("""
                 1. Crie uma conta em [supabase.com](https://supabase.com).
                 2. Crie um novo projeto.
-                3. Va em **Project Settings > API**.
-                4. Copie a **Project URL** e a **anon public key**.
+                3. Copie a **Project URL** em **Project Settings > Data API**.
+                4. Copie a **Publishable key** em **Project Settings > API Keys**
+                   (em projetos antigos: **anon public key** em **Project Settings > API**).
+                5. Use só a chave publicável/anon. Nunca use a **Secret key**.
                 """)
 
                 # Le valores atuais (secrets ou env)
                 current_url = os.environ.get("SUPABASE_URL", "")
-                current_key = os.environ.get("SUPABASE_KEY", "")
+                current_key = (os.environ.get("SUPABASE_KEY")
+                               or os.environ.get("SUPABASE_PUBLISHABLE_KEY", ""))
                 try:
                     if not current_url:
                         current_url = st.secrets.get("SUPABASE_URL", "")
                     if not current_key:
-                        current_key = st.secrets.get("SUPABASE_KEY", "")
+                        current_key = (st.secrets.get("SUPABASE_KEY")
+                                       or st.secrets.get("SUPABASE_PUBLISHABLE_KEY", ""))
                 except Exception:
                     pass
 
                 c1, c2 = st.columns(2)
                 url_input = c1.text_input("Project URL", value=current_url, key="setup_url")
-                key_input = c2.text_input("Anon Public Key", type="password", value=current_key, key="setup_key")
+                key_input = c2.text_input("Publishable Key (ou anon public key)", type="password",
+                                          value=current_key, key="setup_key")
 
                 if st.button("Salvar Credenciais (Sessao Atual)", key="setup_save_creds"):
                     if url_input and key_input:

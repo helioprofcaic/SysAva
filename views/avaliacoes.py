@@ -1047,10 +1047,15 @@ def show_student_view():
                         if lock_reason: is_locked = True
 
                     elif _is_recuperacao(assessment):
-                        # Recuperação (RM): só libera se o aluno tiver alguma nota (N1/N2/N3)
+                        # Recuperação (RM): libera se tiver alguma nota no caderno ou
+                        # ao menos uma avaliação feita no SysAva nesta disciplina
                         _sid = assessment.get('subject_id') or subject_id
                         _notas = _caderno_notas_aluno(username, _sid)
-                        if not any(v is not None and v != 0 for v in _notas):
+                        _fez_avaliacao = any(
+                            r.get('status') not in (None, 'pending')
+                            for r in db.get_student_assessment_results(username, [_sid])
+                        )
+                        if not any(v is not None and v != 0 for v in _notas) and not _fez_avaliacao:
                             lock_reason.append("Recuperação: precisa de alguma nota (N1/N2/N3)")
                         if lock_reason: is_locked = True
 

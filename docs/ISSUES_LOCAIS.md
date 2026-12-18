@@ -8497,3 +8497,135 @@ Nenhum dado real do caderno foi alterado na simulação.
 **Pendências:** reconstruir/reinstalar o plugin Notas no SysAva congelado;
 o prof_iseduc ainda precisa aprender a ler o campo `RPT` (fora do escopo desta
 tarefa).
+
+---
+
+## IS-225 — Wizard do Portal: PermissionError ao abrir sem status 🟢
+
+**Sintoma:** no release, a seção **Portal → 🧙 Wizard** mostrava
+`PermissionError: [Errno 13] Permission denied: '.'` em `views/portal.py`
+(`_wizard_portal` → `Path(...).read_text`).
+
+**Causa:** sem `data/wizard_status.json`, `status.get("log_file")` era vazio e
+`Path("")` resolvia para o diretório atual (`.`); `.exists()` era verdadeiro e
+`read_text()` tentava abrir a pasta como arquivo.
+
+**Mudança:** `views/portal.py` só lê o log quando `log_file` está preenchido e
+`is_file()` é verdadeiro.
+
+**Validar:** abrir o Wizard sem `wizard_status.json` (não deve mais dar erro) e
+com um log existente (deve continuar exibindo o log). `py_compile` OK.
+
+---
+
+## IS-226 — Plugins → Drive: configurar credenciais pela interface 🟢
+
+**Pedido:** campos na interface para o professor configurar a service account do
+Google Drive, sem editar arquivos/Secrets.
+
+**Mudança:**
+- `services/drive_storage.py`: `save_service_account_json(text)` valida
+  (JSON objeto com `client_email` e `private_key`) e grava
+  `data/drive_credentials.json`; `save_folder_id(fid)` grava
+  `data/drive_config.json`, lido por `get_folder_id()` antes do padrão.
+- `views/plugins.py` (aba Drive): expander **Configurar credenciais e pasta do
+  Drive** com textarea para o JSON, campo de ID da pasta e botão Salvar; abre
+  expandido quando as credenciais estão ausentes.
+
+**Validar:** abrir Extensões e Plugins → Drive sem credenciais, colar o JSON e
+o ID da pasta, salvar; o erro deve sumir e "Testar conexão" deve listar a pasta.
+`py_compile` OK.
+
+---
+
+## IS-227 — Tutoriais de configuração: Supabase e Google Drive 🟢
+
+**Pedido:** dois tutoriais de configuração (Supabase e acesso ao Google Drive).
+
+**Mudança:**
+- `docs/DATABASE_SETUP.md` (estava vazio): passo a passo do Supabase — criar
+  projeto, obter URL/anon key, configurar por Admin → Setup / `.env` / Secrets,
+  executar o SQL do `DATABASE_MODEL.md`, dados da escola/cadastros, Wizard
+  iSeduc e problemas comuns.
+- `docs/TUTORIAL_GOOGLE_DRIVE.md`: criar projeto no Google Cloud, ativar Drive
+  API, criar service account, gerar JSON, compartilhar a pasta como Editor,
+  configurar pela interface Plugins → Drive (IS-226), testar e limitações de
+  cota/segurança.
+
+**Validar:** revisão de conteúdo (sem testes de código).
+
+---
+
+## IS-228 — Home aponta os tutoriais para o Leitor de E-books 🟢
+
+**Pedido:** disponibilizar os tutoriais (Supabase e Google Drive) no Leitor de
+E-books e avisar na Home.
+
+**Mudança:** `views/home.py` — card **📚 Tutoriais de configuração** no painel do
+professor/admin e no Passo a Passo inicial, indicando
+**Plugins → Nativos → Leitor de E-books (PDF)** (`DATABASE_SETUP.pdf` e
+`TUTORIAL_GOOGLE_DRIVE.pdf`) com botão que abre a página Plugins (aba Nativos).
+
+**Validar:** na Home (professor/admin), o card aparece e o botão abre
+Plugins → Nativos → Leitor de E-books. `py_compile` OK.
+
+---
+
+## IS-229 — Build: testes do agente apontavam para arquivos antigos 🟢
+
+**Sintoma:** `build_sysava.ps1` abortava com 13 falhas em
+`tests/test_lab_agent_estrutura.py` ("funcoes do agente mudaram de nome",
+`$agentCode` não encontrado, `build_estrutura_payload` ausente).
+
+**Causa:** os testes liam `data/repo/plugins/lab_agent.py` (cópia antiga), mas o
+runtime do monitor foi movido para `data/repo/plugins/monitor/` (IS-134) e o
+`lab_monitor.py` para `plugins/monitor_rede/`. Além disso, o `lab_agent.ps1` do
+runtime estava sem a função recente `_encerrar_bandeja_aluno` (cópia embutida
+dessincronizada do `.py`).
+
+**Mudança:**
+- `tests/test_lab_agent_estrutura.py`: usa `data/repo/plugins/monitor/lab_agent.py`
+  (fallback para a pasta antiga), `plugins/monitor_rede/lab_monitor.py` direto e
+  lê os arquivos com `utf-8-sig` (eles têm BOM).
+- `data/repo/plugins/monitor/lab_agent.ps1`: bloco `$agentCode` ressincronizado a
+  partir de `lab_agent.py`.
+
+**Validar:** `python -m pytest tests -q` → 44 passed.
+
+---
+
+## IS-230 — Nota da AV02_2A do Junio (Mobile, I-B) registrada no caderno e no iSeduc 🟢
+
+**Pedido:** após identificar que JUNIO GABRIEL SILVA LIMA (RA 73854131143)
+refez a AV02_2A (`T1_N2`, disciplina 5 — Programação para Dispositivos Móveis)
+em 17/12/2026 e tirou **9,0** (submissão 893; antes tinha 1,0 em 19/11),
+registrar a nota no caderno do SysAva e no Portal iSeduc.
+
+**Mudança:**
+- `data/repo/plugins/student_scores.json`: `73854131143 → subjects["5"].T1.N2`
+  de `5.0` para `9.0` (backup `.bak_20261217_112240`); espelho SQLite
+  (`student_scores_mirror`) e snapshot `apps/analise_notas/html/student_scores.json`
+  regenerados.
+- Portal iSeduc: payload `data/logs/hoje_IB-Mobile-N2-T1_20261217.json`
+  (turma 2 / disciplina 5 / T1 / NM2 = 9,0) lançado com
+  `bot_lancar_notas.py --turma-id 2 --disciplina-id 5 --trimestre 1 --alvos NM2 --payload ...`
+  (log em `data/logs/lanc_nota_junio_mobile_N2_20261217.log`).
+
+**Validar:** abrir Notas → 2ª Série I-B → Programação Mobile → 1º Trimestre e
+conferir NM2 do Junio = 9,0; no plugin Notas, T1.N2 = 9,0.
+
+---
+
+## IS-231 — Recuperação bloqueava aluno que já tinha avaliação feita no SysAva 🟢
+
+**Sintoma:** a avaliação de recuperação (RM/RECUP) só liberava se o caderno
+local tivesse alguma nota N1/N2/N3; alunos com avaliações feitas no SysAva
+(`student_assessments`) mas sem nota lançada no caderno ficavam bloqueados.
+
+**Mudança:** `views/avaliacoes.py` (`show_student_view`) passa a liberar a
+recuperação também quando `db.get_student_assessment_results(username, [subject_id])`
+indica ao menos uma submissão (status diferente de `pending`) na disciplina.
+
+**Validar:** conferido nos dados atuais — 42 pares aluno/disciplina com
+submissão no SysAva e sem nota no caderno deixam de ser bloqueados.
+`py_compile` OK.

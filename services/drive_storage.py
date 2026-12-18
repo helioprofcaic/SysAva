@@ -83,9 +83,54 @@ def load_service_account_info() -> dict:
     )
 
 
+def _credentials_path() -> str:
+    return os.path.join(PROJECT_ROOT, "data", "drive_credentials.json")
+
+
+def _folder_config_path() -> str:
+    return os.path.join(PROJECT_ROOT, "data", "drive_config.json")
+
+
+def save_service_account_json(text: str) -> str:
+    """Valida e grava o JSON da service account em data/drive_credentials.json."""
+    try:
+        info = json.loads(text)
+    except Exception as exc:
+        raise ValueError(f"JSON inválido: {exc}") from exc
+    if not isinstance(info, dict):
+        raise ValueError("O JSON precisa ser um objeto (chaves/valores).")
+    for campo in ("client_email", "private_key"):
+        if not str(info.get(campo) or "").strip():
+            raise ValueError(f"JSON sem o campo obrigatório '{campo}'.")
+    destino = _credentials_path()
+    os.makedirs(os.path.dirname(destino), exist_ok=True)
+    with open(destino, "w", encoding="utf-8") as fh:
+        json.dump(info, fh, ensure_ascii=False, indent=2)
+    return destino
+
+
+def save_folder_id(folder_id: str) -> None:
+    fid = str(folder_id or "").strip()
+    if not fid:
+        raise ValueError("Informe o ID da pasta do Drive.")
+    destino = _folder_config_path()
+    os.makedirs(os.path.dirname(destino), exist_ok=True)
+    with open(destino, "w", encoding="utf-8") as fh:
+        json.dump({"DRIVE_FOLDER_ID": fid}, fh, ensure_ascii=False, indent=2)
+
+
+def _folder_id_from_file() -> Optional[str]:
+    try:
+        with open(_folder_config_path(), "r", encoding="utf-8") as fh:
+            return str(json.load(fh).get("DRIVE_FOLDER_ID") or "").strip() or None
+    except Exception:
+        return None
+
+
 def get_folder_id() -> str:
     return str(_secret("DRIVE_FOLDER_ID")
                or os.environ.get("DRIVE_FOLDER_ID")
+               or _folder_id_from_file()
                or DEFAULT_FOLDER_ID)
 
 

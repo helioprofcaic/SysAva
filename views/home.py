@@ -150,6 +150,16 @@ def show_student_home():
     else:
         st.info("Nenhuma atividade registrada recentemente.")
 
+def _card_tutoriais_config():
+    with st.container(border=True):
+        st.markdown("**📚 Tutoriais de configuração** — Supabase e acesso ao Google Drive")
+        st.caption("Os guias em PDF estão no **Leitor de E-books**: abra **Plugins → 📚 Nativos → Leitor de E-books (PDF)** "
+                   "e escolha `DATABASE_SETUP.pdf` ou `TUTORIAL_GOOGLE_DRIVE.pdf`.")
+        if st.button("📚 Abrir Leitor de E-books", key="home_abrir_ebooks"):
+            st.session_state.page = "Plugins"
+            st.rerun()
+
+
 def show_teacher_dashboard():
     """Exibe um painel com métricas da plataforma e atalhos para professor/admin."""
     role = st.session_state.get('role')
@@ -161,6 +171,8 @@ def show_teacher_dashboard():
     else:
         st.subheader("👨‍🏫 Painel do Professor")
         st.markdown("Visao geral das turmas e ferramentas rapidas.")
+
+    _card_tutoriais_config()
 
     # ========================================================================
     # SECAO 1: Saude da Plataforma (Metricas)
@@ -373,6 +385,7 @@ def _passo_a_passo_wizard():
         "O SysAva ainda está sem dados cadastrados. Siga os dois passos abaixo — "
         "não é preciso programar nem editar arquivos."
     )
+    _card_tutoriais_config()
     res = wizard.carregar_resultado()
     if res and wizard.ja_importado(res):
         st.success("Os dados do iSeduc já foram importados. Abra a aba **Visão Geral** ou recarregue a página.")

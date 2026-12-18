@@ -19,7 +19,10 @@ from pathlib import Path
 
 import pytest
 
-AGENT = Path(__file__).resolve().parents[1] / "data" / "repo" / "plugins" / "lab_agent.py"
+_PLUGINS_RUNTIME = Path(__file__).resolve().parents[1] / "data" / "repo" / "plugins"
+AGENT = _PLUGINS_RUNTIME / "monitor" / "lab_agent.py"
+if not AGENT.exists():
+    AGENT = _PLUGINS_RUNTIME / "lab_agent.py"
 INSTALADOR = AGENT.with_suffix(".ps1")
 
 FUNCOES = {
@@ -38,7 +41,7 @@ FUNCOES = {
 
 
 def _carregar_funcoes():
-    src = AGENT.read_text(encoding="utf-8")
+    src = AGENT.read_text(encoding="utf-8-sig")
     tree = ast.parse(src)
     corpo = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in FUNCOES]
     assert {n.name for n in corpo} == FUNCOES, "funcoes do agente mudaram de nome"
@@ -220,24 +223,22 @@ def test_parse_aula_range():
 
 
 def test_copia_embutida_no_instalador_esta_sincronizada():
-    ps1 = INSTALADOR.read_text(encoding="utf-8")
+    ps1 = INSTALADOR.read_text(encoding="utf-8-sig")
     bloco = re.search(r"\$agentCode = @'\n(.*?)\n'@", ps1, re.S)
     assert bloco, "here-string $agentCode nao encontrado no instalador"
 
     def normalizar(texto):
         return texto.replace("\r\n", "\n").rstrip("\n")
 
-    assert normalizar(bloco.group(1)) == normalizar(AGENT.read_text(encoding="utf-8"))
+    assert normalizar(bloco.group(1)) == normalizar(AGENT.read_text(encoding="utf-8-sig"))
 
 
-MONITOR = AGENT.parent / "lab_monitor.py"
-if not MONITOR.exists():  # IS-134: o monitor foi movido para plugins/monitor_rede/
-    MONITOR = AGENT.parents[3] / "plugins" / "monitor_rede" / "lab_monitor.py"
+MONITOR = Path(__file__).resolve().parents[1] / "plugins" / "monitor_rede" / "lab_monitor.py"
 
 
 def test_payload_do_dashboard_cria_estrutura_no_agente(tmp_path):
     """Contrato dashboard -> agente: o JSON gerado pela aba Ferramentas funciona."""
-    src = MONITOR.read_text(encoding="utf-8")
+    src = MONITOR.read_text(encoding="utf-8-sig")
     tree = ast.parse(src)
     fn = next(
         n for n in tree.body

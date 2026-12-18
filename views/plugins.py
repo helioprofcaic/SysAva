@@ -284,8 +284,37 @@ def show_page():
     # --- Aba do Google Drive (service account) ---
     elif selected_tab == "Drive":
         st.markdown("### ☁️ Google Drive (service account)")
-        try:
-            from services import drive_storage
+        from services import drive_storage
+        disponivel = drive_storage.credentials_available()
+        with st.expander("⚙️ Configurar credenciais e pasta do Drive",
+                         expanded=not disponivel):
+            st.caption("Cole o JSON completo da service account (Google Cloud → IAM → Service Accounts → Chaves) "
+                       "e o ID da pasta do Drive. Fica salvo localmente em `data/`.")
+            with st.form("drive_config_form"):
+                json_txt = st.text_area("JSON da service account", height=180,
+                                        placeholder='{"type": "service_account", "client_email": ...}')
+                folder_txt = st.text_input("ID da pasta do Drive",
+                                           value=drive_storage.get_folder_id())
+                if st.form_submit_button("💾 Salvar configuração", type="primary"):
+                    salvos = []
+                    try:
+                        if json_txt.strip():
+                            drive_storage.save_service_account_json(json_txt.strip())
+                            salvos.append("credenciais")
+                        if folder_txt.strip() and folder_txt.strip() != drive_storage.get_folder_id():
+                            drive_storage.save_folder_id(folder_txt.strip())
+                            salvos.append("pasta")
+                        if salvos:
+                            st.success("Configuração salva: " + ", ".join(salvos) + ".")
+                            st.rerun()
+                        else:
+                            st.info("Nada para salvar (cole o JSON ou altere o ID da pasta).")
+                    except Exception as exc:  # noqa: BLE001
+                        st.error(f"Não foi possível salvar: {exc}")
+        if not disponivel:
+            st.error("Drive indisponível: credenciais da service account não configuradas. "
+                     "Use o painel acima para colar o JSON e o ID da pasta.")
+        else:
             info = drive_storage.load_service_account_info()
             st.caption(f"Bot: `{info.get('client_email')}` • Pasta: `{drive_storage.get_folder_id()}`")
 
@@ -338,7 +367,3 @@ def show_page():
                         st.warning("Não encontrei `escola_ativa.db` na pasta do Drive.")
                 except Exception as e:
                     st.error(f"Falha ao baixar o banco: {e}")
-        except Exception as e:
-            st.error(f"Drive indisponível: {e}")
-            st.caption("Configure `data/drive_credentials.json` localmente ou "
-                       "`[gcp_service_account]` + `DRIVE_FOLDER_ID` nos Secrets do Cloud.")

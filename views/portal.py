@@ -807,8 +807,9 @@ def _wizard_portal():
         )
     elif estado == "erro":
         st.error(f"Falha no Wizard: {status.get('erro') or status.get('mensagem')}")
-    log_file = Path(status.get("log_file") or "")
-    if log_file.exists():
+    log_raw = status.get("log_file")
+    log_file = Path(log_raw) if log_raw else None
+    if log_file and log_file.is_file():
         linhas = log_file.read_text(encoding="utf-8", errors="replace").splitlines()
         with st.expander("Log do Wizard", expanded=rodando or estado == "erro"):
             st.code("\n".join(linhas[-80:]) or "(sem log ainda)", language="text")
