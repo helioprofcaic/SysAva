@@ -443,9 +443,120 @@ def _ler_alunos_notas(page, log: LogFn) -> list[dict[str, str]]:
     return alunos
 
 
+def _norm_nome(texto: Any) -> str:
+    import unicodedata
+    s = unicodedata.normalize("NFD", str(texto or ""))
+    s = "".join(c for c in s if unicodedata.category(c) != "Mn")
+    return re.sub(r"[^A-Za-z0-9]+", " ", s).strip().upper()
+
+
+def _ler_emails_google(page) -> list[dict[str, str]]:
+    """Lê a tabela 'Lista de estudantes' da tela Dados do Google Sala de Aula.
+
+    Procura a coluna de E-mail e a de Estudante/Nome em qualquer tabela visível
+    (página principal e iframes) e devolve [{nome, email}].
+    """
+    js = r"""
+    () => {
+      const reEmail = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
+      const out = [];
+      const vistos = new Set();
+      document.querySelectorAll("table").forEach(tab => {
+        let nomeIdx = -1, emailIdx = -1;
+        tab.querySelectorAll("tr").forEach(tr => {
+          const cells = [...tr.querySelectorAll("th,td")].map(c =>
+            (c.innerText || c.textContent || "").replace(/\s+/g, " ").trim());
+          if (!cells.length) return;
+          const iE = cells.findIndex(t => /e-?mail/i.test(t));
+          const iN = cells.findIndex(t => /(estudante|aluno|nome)/i.test(t));
+          if (iE >= 0 && iN >= 0) { emailIdx = iE; nomeIdx = iN; return; }
+          if (emailIdx < 0 || nomeIdx < 0) return;
+          const nome = cells[nomeIdx] || "";
+          const m = (cells[emailIdx] || "").match(reEmail);
+          if (!nome || !m) return;
+          const email = m[0].toLowerCase();
+          if (vistos.has(nome + "|" + email)) return;
+          vistos.add(nome + "|" + email);
+          out.push({nome, email});
+        });
+      });
+      return out;
+    }
+    """
+    dados: list[dict[str, str]] = []
+    vistos = set()
+    for alvo in [page, *page.frames]:
+        try:
+            for item in (alvo.evaluate(js) or []):
+                chave = (item.get("nome"), item.get("email"))
+                if chave not in vistos:
+                    vistos.add(chave)
+                    dados.append(item)
+        except Exception:
+            continue
+    return dados
+
+
+def _ler_email_professor_pagina(page) -> str:
+    try:
+        texto = page.locator("body").inner_text(timeout=5000)
+    except Exception:
+        return ""
+    m = re.search(r"E-mail do\(a\) professor\(a\)\s*:?\s*([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})",
+                  texto, re.IGNORECASE)
+    if m:
+        return m.group(1).strip().lower()
+    return ""
+
+
+def _coletar_emails_turma(page, turma: dict[str, Any], log: LogFn,
+                          professor: dict[str, Any] | None = None) -> None:
+    """Abre 'Dados do Google Sala de Aula' do card e completa o e-mail dos alunos."""
+    try:
+        frame = _frame_listagem(page)
+        _esperar(lambda: frame.locator("div.rounded-lg h3").count() > 0,
+                 timeout_s=60, descricao="cards para abrir Google Sala de Aula", page=page)
+        card = _achar_card_turma(frame, turma)
+        if card is None:
+            log(f"  Aviso: card nǜo encontrado para Google Sala de Aula ({turma['nome_portal']}).")
+            return
+        li_google = card.locator("li").filter(
+            has_text=re.compile(r"(dados do\s+)?google\s+sala\s+de\s+aula|sala\s+de\s+aula",
+                                re.I)).first
+        if li_google.count() == 0:
+            log(f"  Aviso: opção Google Sala de Aula ausente em {turma['nome_portal']}.")
+            return
+        li_google.click(timeout=10_000)
+        itens = _esperar(lambda: _ler_emails_google(page), timeout_s=30,
+                         descricao="tabela de e-mails do Google Sala de Aula", page=page) or []
+        if not itens:
+            log(f"  Aviso: nenhum e-mail encontrado em {turma['nome_portal']}.")
+            return
+        prof_email = _ler_email_professor_pagina(page)
+        if prof_email and professor is not None and not professor.get("email"):
+            professor["email"] = prof_email
+        por_nome: dict[str, str] = {}
+        for item in itens:
+            email = str(item.get("email") or "").strip()
+            if email:
+                por_nome[_norm_nome(item.get("nome"))] = email
+        preenchidos = 0
+        for aluno in turma.get("alunos") or []:
+            email = por_nome.get(_norm_nome(aluno.get("nome")))
+            if email:
+                aluno["email"] = email
+                preenchidos += 1
+        turma["emails_google"] = len(por_nome)
+        log(f"  Google Sala de Aula: {len(por_nome)} e-mail(s); "
+            f"{preenchidos} aluno(s) casado(s) por nome.")
+    except Exception as exc:  # noqa: BLE001
+        log(f"  Aviso: falha ao ler e-mails do Google em {turma['nome_portal']}: {str(exc)[:140]}")
+
+
 def _coletar_turmas_e_alunos(page, turmas: dict[str, dict[str, Any]],
-                             log: LogFn) -> list[dict[str, Any]]:
-    """Para cada turma, abre a tela de Notas pela primeira disciplina e lê alunos."""
+                             log: LogFn,
+                             professor: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Para cada turma, lê alunos em Notas e e-mails em Dados do Google Sala de Aula."""
     resultado: list[dict[str, Any]] = []
     for turma in turmas.values():
         log(f"Turma {turma['nome_portal']} ({turma['codigo']}): lendo alunos...")
@@ -456,28 +567,41 @@ def _coletar_turmas_e_alunos(page, turmas: dict[str, dict[str, Any]],
             card = _achar_card_turma(frame, turma)
             if card is None:
                 log(f"  Aviso: card não encontrado para {turma['nome_portal']}.")
-                resultado.append(turma)
-                continue
-            li_notas = card.locator("li").filter(has_text=re.compile("Notas", re.I)).first
-            li_notas.click(timeout=10_000)
-            _esperar(
-                lambda: page.locator("tr[ng-repeat*='aluno']:visible").count() > 0,
-                timeout_s=60,
-                descricao="tabela de alunos na tela de Notas",
-                page=page,
-            )
-            alunos = _ler_alunos_notas(page, log)
-            turma["alunos"] = alunos
-            log(f"  {len(alunos)} aluno(s) coletado(s).")
+            else:
+                li_notas = card.locator("li").filter(has_text=re.compile("Notas", re.I)).first
+                li_notas.click(timeout=10_000)
+                _esperar(
+                    lambda: page.locator("tr[ng-repeat*='aluno']:visible").count() > 0,
+                    timeout_s=60,
+                    descricao="tabela de alunos na tela de Notas",
+                    page=page,
+                )
+                alunos = _ler_alunos_notas(page, log)
+                turma["alunos"] = alunos
+                log(f"  {len(alunos)} aluno(s) coletado(s).")
         except Exception as exc:  # noqa: BLE001
             log(f"  Aviso: falha ao coletar alunos de {turma['nome_portal']}: {str(exc)[:140]}")
-        resultado.append(turma)
         try:
             frame = _voltar_para_turmas(page, log)
             _esperar(lambda: frame.locator("div.rounded-lg h3").count() > 0,
                      timeout_s=60, descricao="retorno à listagem de turmas", page=page)
         except Exception as exc:  # noqa: BLE001
             log(f"  Aviso ao voltar para listagem: {str(exc)[:140]}")
+            resultado.append(turma)
+            continue
+
+        # E-mails (lista de estudantes do Google Sala de Aula)
+        try:
+            log(f"Turma {turma['nome_portal']} ({turma['codigo']}): lendo e-mails...")
+            _coletar_emails_turma(page, turma, log, professor)
+        finally:
+            try:
+                frame = _voltar_para_turmas(page, log)
+                _esperar(lambda: frame.locator("div.rounded-lg h3").count() > 0,
+                         timeout_s=60, descricao="retorno à listagem de turmas", page=page)
+            except Exception as exc:  # noqa: BLE001
+                log(f"  Aviso ao voltar para listagem: {str(exc)[:140]}")
+        resultado.append(turma)
     return resultado
 
 
@@ -510,6 +634,7 @@ def executar_bootloader(*, log: LogFn | None = None, timeout_login: int = 600) -
             "nome": cabecalho.get("nome") or "",
             "ra": cabecalho.get("ra") or "",
             "perfil": cabecalho.get("perfil") or "Professor(a)",
+            "email": "",
         }
         ano_letivo = cabecalho.get("ano_letivo") or ""
         if not professor["nome"]:
@@ -532,7 +657,7 @@ def executar_bootloader(*, log: LogFn | None = None, timeout_login: int = 600) -
             portal_ids = _ler_portal_ids(page)
             turmas_map = _ler_cards_listagem(frame, page=page)
             log(f"{len(turmas_map)} turma(s) encontrada(s) nesta escola.")
-            turmas = _coletar_turmas_e_alunos(page, turmas_map, log)
+            turmas = _coletar_turmas_e_alunos(page, turmas_map, log, professor)
             ws_id = SP.slug_id(f"{ano_letivo}-{escola.get('inep') or escola.get('entidade_id')}-{professor['ra']}")
             workspaces.append({
                 "id": ws_id,

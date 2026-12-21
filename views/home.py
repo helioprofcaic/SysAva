@@ -258,11 +258,12 @@ def show_teacher_dashboard():
             "activity": st.column_config.TextColumn("Atividade", width="large"),
             "timestamp": st.column_config.TextColumn("Data/Hora", width="medium")
         }
-        # Formata timestamp
+        # Formata timestamp (converte fusos mistos para UTC antes de exibir)
         if 'timestamp' in df_history.columns:
+            from datetime import datetime as _dt
             df_history['timestamp'] = pd.to_datetime(
-                df_history['timestamp'], format='ISO8601', errors='coerce'
-            ).dt.strftime('%d/%m/%Y %H:%M')
+                df_history['timestamp'], format='ISO8601', errors='coerce', utc=True
+            ).dt.tz_convert(_dt.now().astimezone().tzinfo).dt.strftime('%d/%m/%Y %H:%M')
         st.dataframe(df_history, column_config=col_config, hide_index=True, width="stretch")
     else:
         st.info("Nenhuma atividade registrada recentemente.")

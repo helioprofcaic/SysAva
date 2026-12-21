@@ -22,18 +22,29 @@ try:
 except ImportError:
     PDF_VIEWER_AVAILABLE = False
 
-def find_local_pdfs():
-    """Encontra todos os arquivos PDF nos diretórios de dados."""
+def _pasta_dados():
+    try:
+        if SP is not None:
+            return str(SP.DATA_DIR)
+    except Exception:
+        pass
+    return "data"
+
+
+def find_local_pdfs(search_paths=None):
+    """Encontra arquivos PDF em um ou mais diretórios (padrão: ebooks + Turmas)."""
     pdf_files = {}
-    search_paths = [os.path.join("data", "repo", "ebooks"), os.path.join("data", "Turmas")]
-    
+    base = _pasta_dados()
+    if search_paths is None:
+        search_paths = [os.path.join(base, "repo", "ebooks"), os.path.join(base, "Turmas")]
+
     for path in search_paths:
         if os.path.exists(path):
             for root, _, files in os.walk(path):
                 for file in files:
                     if file.lower().endswith(".pdf"):
                         # Usa o caminho relativo como chave para evitar nomes duplicados
-                        relative_path = os.path.relpath(os.path.join(root, file), "data")
+                        relative_path = os.path.relpath(os.path.join(root, file), base)
                         pdf_files[relative_path] = os.path.join(root, file)
     return pdf_files
 
@@ -102,14 +113,10 @@ def show_page():
         st.error("Acesso negado. Esta área é restrita a professores e administradores.")
         return
 
-    st.markdown("""
-    Esta seção permite executar funcionalidades nativas e scripts Python externos para estender as capacidades do SysAva.
-    """)
+    st.caption("Funcionalidades nativas e scripts Python externos para estender o SysAva.")
 
-    # Substituímos st.tabs por um seletor de rádio horizontal para controle de execução.
-    # O Streamlit avalia o conteúdo de todas as abas no st.tabs, o que causava a poluição do sidebar.
-    # Com o if/elif, apenas o código (e o sidebar) do plugin selecionado é processado.
-    menu_options = ["Nativos", "Externos", "Planos", "Monitor", "Agenda", "Registro", "Atividades", "Notas", "Frequência", "Grade", "Drive"]
+    # Menu compacto (pills) com if/elif: só o plugin selecionado é processado.
+    menu_options = ["Nativos", "Externos", "Planos", "Monitor", "Agenda", "Registro", "Atividades", "Notas", "Frequência", "Grade", "Drive", "Backup"]
     icons = {
         "Nativos": "🔌", 
         "Externos": "📂", 
@@ -121,66 +128,120 @@ def show_page():
         "Frequência": "📝",
         "Grade": "🗓️",
         "Monitor": "🖥️",
-        "Drive": "☁️"
+        "Drive": "☁️",
+        "Backup": "🗄️"
     }
+    _aba_plugin = {"Planos": "planos", "Monitor": "monitor_rede", "Agenda": "agenda",
+                   "Registro": "registro", "Atividades": "atividades", "Notas": "notas",
+                   "Frequência": "frequencia", "Grade": "grade"}
+    try:
+        _desativados = SP.plugins_desativados() if SP is not None else set()
+    except Exception:
+        _desativados = set()
+    menu_options = [m for m in menu_options
+                    if _aba_plugin.get(m) not in _desativados]
     
-    selected_tab = st.radio(
+    if st.session_state.get("plugins_menu") not in menu_options:
+        st.session_state["plugins_menu"] = menu_options[0]
+    selected_tab = st.pills(
         "Menu de Plugins",
         options=menu_options,
         format_func=lambda x: f"{icons[x]} {x}",
-        horizontal=True,
-        label_visibility="collapsed"
-    )
-    st.divider()
+        selection_mode="single",
+        key="plugins_menu",
+        label_visibility="collapsed",
+    ) or menu_options[0]
 
     # --- Aba de Plugins Nativos ---
     if selected_tab == "Nativos":
-        with st.expander("🎓 Gerador de Certificados (Exemplo)"):
-            st.info("Exemplo de integração de um componente para gerar certificados de conclusão.")
+        modos = ["📚 Leitor de E-books (PDF)", "🎓 Gerador de Certificados"]
+        if st.session_state.get("nativos_modo") not in modos:
+            st.session_state["nativos_modo"] = modos[0]
+        nativos_modo = st.pills(
+            "Recurso nativo",
+            options=modos,
+            selection_mode="single",
+            key="nativos_modo",
+            label_visibility="collapsed",
+        ) or modos[0]
 
-            # Lógica para selecionar aluno e curso para gerar certificado
-            classes_cert = db.get_classes()
-            if not classes_cert:
-                st.warning("Nenhuma turma cadastrada para emitir certificados.")
+        if nativos_modo == "📚 Leitor de E-books (PDF)":
+            if not PDF_VIEWER_AVAILABLE:
+                st.error("O componente de visualização de PDF não está instalado. Execute `pip install streamlit-pdf-viewer` no seu terminal.")
             else:
-                class_options_cert = {c['name']: c['id'] for c in classes_cert}
-                selected_class_name_cert = st.selectbox("Selecione a Turma para emitir certificados", options=["-- Selecione --"] + list(class_options_cert.keys()), key="cert_class")
+                base = _pasta_dados()
+                raizes = {
+                    "Todos (ebooks + Turmas)": [os.path.join(base, "repo", "ebooks"),
+                                                os.path.join(base, "Turmas")],
+                    "E-books (data/repo/ebooks)": [os.path.join(base, "repo", "ebooks")],
+                    "Materiais das turmas (data/Turmas)": [os.path.join(base, "Turmas")],
+                }
+                st.caption(
+                    "O leitor procura PDFs em `data/repo/ebooks` e `data/Turmas`. "
+                    "Como `data/Turmas` guarda materiais baixados das aulas (SeducTec etc.), "
+                    "ele lista muitos PDFs de aulas/atividades — escolha o diretório abaixo "
+                    "para restringir a busca.")
+                c_dir, c_sub = st.columns(2)
+                with c_dir:
+                    escopo = st.selectbox("Diretório de PDFs:", list(raizes.keys()),
+                                          key="ebook_root")
+                pdf_files_map = find_local_pdfs(raizes[escopo])
+                pastas = sorted({os.path.dirname(k) for k in pdf_files_map})
+                with c_sub:
+                    opcoes_sub = ["Todas as subpastas"] + pastas
+                    if st.session_state.get("ebook_subpasta") not in opcoes_sub:
+                        st.session_state["ebook_subpasta"] = "Todas as subpastas"
+                    subpasta = st.selectbox("Subpasta:", opcoes_sub,
+                                            key="ebook_subpasta",
+                                            disabled=not pastas)
+                if pastas and subpasta in pastas:
+                    pdf_files_map = {k: v for k, v in pdf_files_map.items()
+                                     if os.path.dirname(k) == subpasta}
 
-                if selected_class_name_cert != "-- Selecione --":
-                    class_id_cert = class_options_cert[selected_class_name_cert]
-                    students_cert = db.get_students_by_class(class_id_cert)
-                    student_options_cert = {s['name']: s['username'] for s in students_cert}
-                    
-                    selected_student_name_cert = st.selectbox("Selecione o Aluno", options=["-- Selecione --"] + list(student_options_cert.keys()), key="cert_student")
-
-                    if selected_student_name_cert != "-- Selecione --":
-                        st.success(f"Pronto para gerar o certificado para **{selected_student_name_cert}** da turma **{selected_class_name_cert}**.")
-                        if st.button("📄 Gerar Certificado (Exemplo)"):
-                            st.balloons()
-                            st.success("Certificado gerado! (Esta é uma demonstração da funcionalidade).")
-        
-        st.divider()
-        st.markdown("### 📚 Leitor de E-books (PDF)")
-
-        if not PDF_VIEWER_AVAILABLE:
-            st.error("O componente de visualização de PDF não está instalado. Execute `pip install streamlit-pdf-viewer` no seu terminal.")
+                if not pdf_files_map:
+                    st.warning("Nenhum arquivo PDF encontrado nesse diretório.")
+                else:
+                    display_names = sorted(list(pdf_files_map.keys()))
+                    opcoes_pdf = ["-- Selecione --"] + display_names
+                    if st.session_state.get("ebook_select") not in opcoes_pdf:
+                        st.session_state["ebook_select"] = "-- Selecione --"
+                    selected_pdf_key = st.selectbox(
+                        "Selecione um e-book para ler:",
+                        opcoes_pdf,
+                        key="ebook_select",
+                    )
+                    if selected_pdf_key != "-- Selecione --":
+                        pdf_path = pdf_files_map[selected_pdf_key]
+                        try:
+                            with open(pdf_path, "rb") as f:
+                                pdf_data = f.read()
+                            pdf_viewer(pdf_data, width="100%", height=800, key="ebook_viewer")
+                        except Exception as e:
+                            st.error(f"Não foi possível abrir o PDF: {e}")
         else:
-            pdf_files_map = find_local_pdfs()
-            if not pdf_files_map:
-                st.warning("Nenhum arquivo PDF encontrado nas pastas `data/repo/ebooks` ou `data/Turmas`.")
-            else:
-                # Exibe os nomes dos arquivos de forma mais amigável
-                display_names = sorted(list(pdf_files_map.keys()))
-                selected_pdf_key = st.selectbox("Selecione um e-book para ler:", ["-- Selecione --"] + display_names)
+            with st.expander("🎓 Gerador de Certificados (Exemplo)", expanded=True):
+                st.info("Exemplo de integração de um componente para gerar certificados de conclusão.")
 
-                if selected_pdf_key != "-- Selecione --":
-                    pdf_path = pdf_files_map[selected_pdf_key]
-                    try:
-                        with open(pdf_path, "rb") as f:
-                            pdf_data = f.read()
-                        pdf_viewer(pdf_data)
-                    except Exception as e:
-                        st.error(f"Não foi possível abrir o PDF: {e}")
+                # Lógica para selecionar aluno e curso para gerar certificado
+                classes_cert = db.get_classes()
+                if not classes_cert:
+                    st.warning("Nenhuma turma cadastrada para emitir certificados.")
+                else:
+                    class_options_cert = {c['name']: c['id'] for c in classes_cert}
+                    selected_class_name_cert = st.selectbox("Selecione a Turma para emitir certificados", options=["-- Selecione --"] + list(class_options_cert.keys()), key="cert_class")
+
+                    if selected_class_name_cert != "-- Selecione --":
+                        class_id_cert = class_options_cert[selected_class_name_cert]
+                        students_cert = db.get_students_by_class(class_id_cert)
+                        student_options_cert = {s['name']: s['username'] for s in students_cert}
+
+                        selected_student_name_cert = st.selectbox("Selecione o Aluno", options=["-- Selecione --"] + list(student_options_cert.keys()), key="cert_student")
+
+                        if selected_student_name_cert != "-- Selecione --":
+                            st.success(f"Pronto para gerar o certificado para **{selected_student_name_cert}** da turma **{selected_class_name_cert}**.")
+                            if st.button("📄 Gerar Certificado (Exemplo)"):
+                                st.balloons()
+                                st.success("Certificado gerado! (Esta é uma demonstração da funcionalidade).")
 
     # --- Aba de Plugins Externos ---
     elif selected_tab == "Externos":
@@ -195,10 +256,13 @@ def show_page():
         else:
             st.success(f"{len(manifests)} plugin(s) instalado(s):")
             for man in manifests:
-                with st.expander(f"**{man.get('nome') or man.get('id')}** — v{man.get('versao', '?')} ({man.get('aba') or '-'})"):
+                pid = man.get('id')
+                ativo = man.get('_ativo', True)
+                estado = "" if ativo else " — ⏸️ desativado"
+                with st.expander(f"**{man.get('nome') or pid}** — v{man.get('versao', '?')} ({man.get('aba') or '-'}){estado}"):
                     st.caption(man.get("descricao") or "Sem descrição.")
                     st.caption(f"Pasta: `{man.get('_dir')}` · entrada: `{man.get('entrypoint')}`")
-                    if st.button("Executar no Terminal", key=f"run_{man.get('id')}"):
+                    if st.button("Executar no Terminal", key=f"run_{pid}"):
                         try:
                             from pathlib import Path as _P
                             alvo = str(_P(man.get('_dir') or '') / str(man.get('entrypoint') or ''))
@@ -206,6 +270,22 @@ def show_page():
                             st.code(result.stdout if result.stdout else "Executado sem saída.")
                         except Exception as exc:
                             st.error(str(exc))
+                    c_estado, c_remover = st.columns(2)
+                    with c_estado:
+                        if st.button("▶️ Ativar" if not ativo else "⏸️ Desativar",
+                                     key=f"toggle_{pid}", width="stretch"):
+                            SP.set_plugin_ativo(pid, not ativo)
+                            st.rerun()
+                    with c_remover:
+                        confirmar = st.checkbox("Confirmo remover", key=f"rm_ok_{pid}")
+                        if st.button("🗑️ Remover plugin", key=f"rm_{pid}",
+                                     disabled=not confirmar, width="stretch"):
+                            try:
+                                SP.remover_plugin(pid)
+                                st.success(f"Plugin '{pid}' removido.")
+                                st.rerun()
+                            except Exception as exc:
+                                st.error(f"Falha ao remover: {exc}")
 
     # --- Aba de Planos de Aula (TXT) ---
     elif selected_tab == "Planos":
@@ -316,7 +396,12 @@ def show_page():
                      "Use o painel acima para colar o JSON e o ID da pasta.")
         else:
             info = drive_storage.load_service_account_info()
-            st.caption(f"Bot: `{info.get('client_email')}` • Pasta: `{drive_storage.get_folder_id()}`")
+            try:
+                dono = drive_storage.get_folder_owner() or "desconhecido"
+            except Exception:
+                dono = "desconhecido"
+            st.caption(f"Bot: `{info.get('client_email')}` • Pasta: `{drive_storage.get_folder_id()}` "
+                       f"• Dono: `{dono}`")
 
             st.caption("O bot baixa arquivos normalmente. Para **criar** arquivos "
                        "novos no Meu Drive ele não tem cota — envie uma vez pelo Drive "
@@ -367,3 +452,8 @@ def show_page():
                         st.warning("Não encontrei `escola_ativa.db` na pasta do Drive.")
                 except Exception as e:
                     st.error(f"Falha ao baixar o banco: {e}")
+
+    # --- Aba de Backup e Balanço Anual (plugin interno) ---
+    elif selected_tab == "Backup":
+        from views.backup_anual import show_backup_anual
+        show_backup_anual()

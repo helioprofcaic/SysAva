@@ -67,18 +67,24 @@ def _current_teacher_scope():
 
 def _db_mode() -> str:
     """Modo do banco: auto (padrao), online (forca Supabase) ou local (forca SQLite)."""
-    mode = ""
-    try:
-        mode = str(st.secrets.get("SYSAVA_DB_MODE") or "").strip().lower()
-    except Exception:
-        pass
+    mode = str(os.environ.get("SYSAVA_DB_MODE") or "").strip().lower()
     if not mode:
-        mode = str(os.environ.get("SYSAVA_DB_MODE") or "").strip().lower()
+        try:
+            mode = str(st.secrets.get("SYSAVA_DB_MODE") or "").strip().lower()
+        except Exception:
+            pass
     return mode if mode in ("auto", "online", "local") else "auto"
 
 
 def _supabase_credentials():
     global _SUPABASE_URL, _SUPABASE_KEY
+    # Workspace ativo tem prioridade sobre secrets/.env.
+    ws_url = os.environ.get("SYSAVA_SUPABASE_URL")
+    ws_key = os.environ.get("SYSAVA_SUPABASE_KEY")
+    if ws_url or ws_key:
+        _SUPABASE_URL = ws_url or None
+        _SUPABASE_KEY = ws_key or None
+        return _SUPABASE_URL, _SUPABASE_KEY
     if not _SUPABASE_URL or not _SUPABASE_KEY:
         try:
             _SUPABASE_URL = _SUPABASE_URL or st.secrets.get("SUPABASE_URL")
@@ -166,9 +172,11 @@ def get_supabase(force_reconnect: bool = False) -> Client:
 
 def reset_backend():
     """Limpa a escolha (usado ao trocar de modo; exige novo rerun)."""
-    global _BACKEND, _BACKEND_NAME
+    global _BACKEND, _BACKEND_NAME, _SUPABASE_URL, _SUPABASE_KEY
     _BACKEND = None
     _BACKEND_NAME = None
+    _SUPABASE_URL = None
+    _SUPABASE_KEY = None
     return get_backend_name()
 
 
@@ -300,54 +308,93 @@ def get_all_users():
     def _fetch():
         try:
             # Nunca baixa o hash de senha para listagens
-            response = supabase.table("app_users").select("username, name, ra, role, is_active, is_portal, status").execute()
+            response = supabase.table("app_users").select("username, name, ra, email, role, is_active, is_portal, status").execute()
             return response.data
         except Exception:
             try:
-                # Compatibilidade com bancos que ainda não têm status.
-                response = supabase.table("app_users").select("username, name, ra, role, is_active, is_portal").execute()
+                # Compatibilidade com bancos que ainda nǜo tǦm a coluna email.
+                response = supabase.table("app_users").select("username, name, ra, role, is_active, is_portal, status").execute()
                 for u in response.data:
-                    u.setdefault('status', 'active')
+                    u.setdefault('email', '')
                 return response.data
             except Exception:
                 try:
-                    # Compatibilidade com bancos que ainda não têm is_portal.
-                    response = supabase.table("app_users").select("username, name, ra, role, is_active, status").execute()
+                    # Compatibilidade com bancos que ainda nǜo tǦm status.
+                    response = supabase.table("app_users").select("username, name, ra, role, is_active, is_portal").execute()
                     for u in response.data:
-                        u['is_portal'] = True
+                        u.setdefault('status', 'active')
+                        u.setdefault('email', '')
                     return response.data
                 except Exception:
                     try:
-                        # Sem status nem is_portal (bancos antigos).
-                        response = supabase.table("app_users").select("username, name, ra, role, is_active").execute()
+                        # Compatibilidade com bancos que ainda nǜo tǦm is_portal.
+                        response = supabase.table("app_users").select("username, name, ra, role, is_active, status").execute()
                         for u in response.data:
                             u['is_portal'] = True
-                            u.setdefault('status', 'active')
+                            u.setdefault('email', '')
                         return response.data
                     except Exception:
                         try:
-                            # Fallback para bancos antigos sem as colunas novas.
-                            response = supabase.table("app_users").select("username, name, ra, role").execute()
+                            # Sem status nem is_portal (bancos antigos).
+                            response = supabase.table("app_users").select("username, name, ra, role, is_active").execute()
                             for u in response.data:
-                                u['is_active'] = True
                                 u['is_portal'] = True
-                                u['status'] = 'active'
+                                u.setdefault('status', 'active')
+                                u.setdefault('email', '')
                             return response.data
-                        except Exception as e:
-                            print(f"DEBUG: Erro em get_all_users: {e}")
-                            return []
+                        except Exception:
+                            try:
+                                # Fallback para bancos antigos sem as colunas novas.
+                                response = supabase.table("app_users").select("username, name, ra, role").execute()
+                                for u in response.data:
+                                    u['is_active'] = True
+                                    u['is_portal'] = True
+                                    u['status'] = 'active'
+                                    u.setdefault('email', '')
+                                return response.data
+                            except Exception as e:
+                                print(f"DEBUG: Erro em get_all_users: {e}")
+                                return []
 
     return local_cache.get_or_fetch("app_users:v2", _fetch, ttl=local_cache.TTL_MEDIUM)
 
-def create_user(username: str, hashed_password: str, name: str, ra: str, role: str = 'student'):
-    if not is_db_connected(): return None, "Banco de dados não conectado"
+def create_user(username: str, hashed_password: str, name: str, ra: str, role: str = 'student',
+                email: str = None):
+    if not is_db_connected(): return None, "Banco de dados nǜo conectado"
+    payload = {
+        "username": username, "password": hashed_password, "name": name,
+        "ra": ra, "role": role, "status": "active"
+    }
+    if email:
+        payload["email"] = email
     try:
-        response = supabase.table("app_users").insert({
-            "username": username, "password": hashed_password, "name": name,
-            "ra": ra, "role": role, "status": "active"
-        }).execute()
+        response = supabase.table("app_users").insert(payload).execute()
         local_cache.invalidate("app_users:v2")
         local_cache.invalidate("app_users_flags:v1")
+        local_cache.invalidate_prefix("students_by_class:")
+        return response.data, None
+    except Exception as e:
+        if email:
+            # Banco antigo sem a coluna email: cria a conta mesmo assim.
+            payload.pop("email", None)
+            try:
+                response = supabase.table("app_users").insert(payload).execute()
+                local_cache.invalidate("app_users:v2")
+                local_cache.invalidate("app_users_flags:v1")
+                local_cache.invalidate_prefix("students_by_class:")
+                return response.data, None
+            except Exception as e2:
+                return None, str(e2)
+        return None, str(e)
+
+
+def update_user_email(username: str, email: str):
+    """Atualiza o e-mail de um usuário (coluna app_users.email)."""
+    if not is_db_connected(): return None, "Banco de dados nǜo conectado"
+    try:
+        response = supabase.table("app_users").update(
+            {"email": str(email or "").strip() or None}).eq("username", username).execute()
+        local_cache.invalidate("app_users:v2")
         local_cache.invalidate_prefix("students_by_class:")
         return response.data, None
     except Exception as e:
@@ -1181,20 +1228,21 @@ def get_students_by_class(class_id: int):
         try:
             # Listagem leve: nunca baixa senha/hash para o cache (regra de egress).
             users_res = supabase.table("app_users").select(
-                "username, name, ra, role, status, is_active, is_portal"
+                "username, name, ra, email, role, status, is_active, is_portal"
             ).in_("username", usernames).execute()
         except Exception:
-            # Compatibilidade com bancos sem status/is_portal.
+            # Compatibilidade com bancos sem email/status/is_portal.
             users_res = supabase.table("app_users").select(
                 "username, name, ra, role, is_active"
             ).in_("username", usernames).execute()
             for u in users_res.data:
                 u.setdefault('is_portal', True)
                 u.setdefault('status', 'active')
+                u.setdefault('email', '')
         return users_res.data
 
     try:
-        return local_cache.get_or_fetch(f"students_by_class:v3:{class_id}", _fetch, ttl=local_cache.TTL_MEDIUM)
+        return local_cache.get_or_fetch(f"students_by_class:v4:{class_id}", _fetch, ttl=local_cache.TTL_MEDIUM)
     except Exception as e:
         print(f"Erro ao buscar alunos da turma {class_id}: {e}")
         return []
@@ -1900,20 +1948,26 @@ def submit_assessment(username: str, assessment_id: int, answers: list, final_sc
     except Exception as e:
         return None, str(e)
 
-def simulate_student_activities(username: str):
-    """Simula a conclusão de todas as aulas e quizzes para um usuário."""
+def simulate_student_activities(username: str, subject_id: int = None):
+    """Simula a conclusão das aulas e quizzes (todas ou de uma disciplina)."""
     if not is_db_connected(): return None, "Offline"
     try:
-        lessons = get_lessons()
+        if subject_id is not None:
+            lessons = get_lessons_for_subject(subject_id)
+        else:
+            lessons = get_lessons()
         if not lessons:
             return None, "Nenhuma aula encontrada para simular."
         history_entries = []
-        # Simula acesso a todas as aulas e quizzes
+        # Simula acesso às aulas e quizzes (com subject_id/quiz_id no log)
         for lesson in lessons:
-            history_entries.append({"username": username, "activity": f"Acessou a aula: {lesson['title']}"})
+            sid = lesson.get('subject_id')
+            sufixo = f" | subject_id:{sid}" if sid is not None else ""
+            history_entries.append({"username": username, "activity": f"Acessou a aula: {lesson['title']}{sufixo}"})
             quiz = get_quiz_for_lesson(lesson['id'])
             if quiz:
-                history_entries.append({"username": username, "activity": f"Concluiu Quiz: {quiz['title']} (2/2)"})
+                sufixo_q = sufixo + f" | quiz_id:{quiz['id']}"
+                history_entries.append({"username": username, "activity": f"Concluiu Quiz: {quiz['title']} (2/2){sufixo_q}"})
         # Simula 15 posts no fórum para garantir liberação
         for _ in range(15):
             history_entries.append({"username": username, "activity": "Enviou mensagem no fórum"})
@@ -1921,6 +1975,7 @@ def simulate_student_activities(username: str):
         supabase.table("user_history").insert(history_entries).execute()
         local_cache.invalidate(f"user_history:{username}")
         local_cache.invalidate_prefix(f"student_score:{username}:")
+        local_cache.invalidate_prefix(f"completion_stats:{username}:")
         return True, None
     except Exception as e:
         return None, str(e)

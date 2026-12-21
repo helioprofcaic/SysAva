@@ -71,7 +71,8 @@ def _turmas_normalizadas(turmas: list[dict[str, Any]] | None) -> list[dict[str, 
             if not ra or not nome_a or ra in ras:
                 continue
             ras.add(ra)
-            alunos.append({"ra": ra, "nome": nome_a})
+            email_a = _s(a.get("email"))
+            alunos.append({"ra": ra, "nome": nome_a, "email": email_a})
         alunos.sort(key=lambda x: (x["nome"], x["ra"]))
         saida.append({
             "codigo": codigo, "nome": nome, "portal_name": portal,
@@ -192,8 +193,8 @@ def _empacotar(dados: dict[str, Any]) -> bytes:
             ["turma_codigo", "disciplina"],
             [[t.get("codigo"), d] for t in turmas for d in (t.get("disciplinas") or [])]),
         "alunos.csv": _csv_bytes(
-            ["ra", "nome"],
-            [[a.get("ra"), a.get("nome")] for t in turmas for a in (t.get("alunos") or [])]),
+            ["ra", "nome", "email"],
+            [[a.get("ra"), a.get("nome"), a.get("email") or ""] for t in turmas for a in (t.get("alunos") or [])]),
         "matriculas.csv": _csv_bytes(
             ["turma_codigo", "ra", "nome"],
             [[t.get("codigo"), a.get("ra"), a.get("nome")] for t in turmas for a in (t.get("alunos") or [])]),
@@ -224,7 +225,8 @@ def exportar_cadastros_atuais(professor: dict[str, Any] | None = None) -> bytes:
             "portal_name": _s(c.get("portal_name") or c.get("official_name") or c.get("name")),
             "disciplinas": sorted({_s(s.get("name")) for s in (subs or []) if s.get("name")}),
             "alunos": [
-                {"ra": _s(s.get("ra") or s.get("username")), "nome": _s(s.get("name"))}
+                {"ra": _s(s.get("ra") or s.get("username")), "nome": _s(s.get("name")),
+                 "email": _s(s.get("email"))}
                 for s in (students or []) if _s(s.get("ra") or s.get("username")) and s.get("name")
             ],
         })
@@ -425,14 +427,22 @@ def importar_pacote(dados: dict[str, Any], *, aplicar: bool = False,
 
     prof = dados.get("professor") or {}
     prof_ra = _s(prof.get("ra"))
+    prof_email = _s(prof.get("email"))
     if criar_professor and prof_ra:
         existing_prof = users_por_ra.get(prof_ra) or users_por_username.get(prof_ra)
         if existing_prof:
-            logs.append(f"Professor: já existe ({existing_prof.get('username')}).")
+            logs.append(f"Professor: jǭ existe ({existing_prof.get('username')}).")
+            if prof_email and _s(existing_prof.get("email")) != prof_email:
+                _, err_email = db.update_user_email(existing_prof.get("username") or prof_ra, prof_email)
+                if err_email:
+                    logs.append(f"  e-mail do professor nǜo atualizado: {err_email}")
+                else:
+                    logs.append(f"  e-mail do professor atualizado: {prof_email}")
         else:
             try:
                 hashed = auth_service.hash_password(prof_ra)
-                _, err = db.create_user(prof_ra, hashed, _s(prof.get("nome")), prof_ra, role="teacher")
+                _, err = db.create_user(prof_ra, hashed, _s(prof.get("nome")), prof_ra,
+                                        role="teacher", email=prof_email or None)
                 if err:
                     raise RuntimeError(err)
                 logs.append(f"Professor criado: {prof.get('nome')} (username={prof_ra}).")
@@ -478,14 +488,17 @@ def importar_pacote(dados: dict[str, Any], *, aplicar: bool = False,
             for a in t.get("alunos") or []:
                 ra = a["ra"]
                 user = users_por_ra.get(ra) or users_por_username.get(ra)
+                email_a = _s(a.get("email"))
                 if not user:
                     try:
                         hashed = auth_service.hash_password(ra)
-                        _, err = db.create_user(ra, hashed, a["nome"], ra, role="student")
+                        _, err = db.create_user(ra, hashed, a["nome"], ra, role="student",
+                                                email=email_a or None)
                         if err:
                             raise RuntimeError(err)
                         logs.append(f"Aluno criado: {a['nome']} (RA {ra})")
-                        users_por_ra[ra] = {"username": ra, "ra": ra, "name": a["nome"], "role": "student"}
+                        users_por_ra[ra] = {"username": ra, "ra": ra, "name": a["nome"],
+                                            "role": "student", "email": email_a}
                         users_por_username[ra] = users_por_ra[ra]
                         username = ra
                     except Exception as exc:  # noqa: BLE001
@@ -494,6 +507,13 @@ def importar_pacote(dados: dict[str, Any], *, aplicar: bool = False,
                 else:
                     username = _s(user.get("username") or ra)
                     logs.append(f"Aluno existente: {a['nome']} (RA {ra})")
+                    if email_a and _s(user.get("email")) != email_a:
+                        _, err_email = db.update_user_email(username, email_a)
+                        user["email"] = email_a
+                        if err_email:
+                            logs.append(f"  e-mail de {username} nǜo atualizado: {err_email}")
+                        else:
+                            logs.append(f"  e-mail de {username}: {email_a}")
                 try:
                     atual = db.get_user_enrollment(username)
                     atual_id = str((atual or {}).get("class_id") or "")

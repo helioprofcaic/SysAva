@@ -89,6 +89,8 @@ def _ler_manifest(plugin_id: str) -> dict[str, Any]:
 def entrada_plugin(plugin_id: str, entrypoint: str = "",
                    legados: list[Path | str] | None = None) -> Path | None:
     """Resolve o arquivo .py de entrada do plugin em plugins/<id>/manifest.json."""
+    if not plugin_ativo(plugin_id):
+        return None
     manifest = _ler_manifest(plugin_id)
     entry = entrypoint or str(manifest.get("entrypoint") or "")
     candidatos: list[Path] = []
@@ -124,12 +126,50 @@ def manifests_plugins() -> list[dict[str, Any]]:
     if not PLUGINS_DIR.exists():
         return saida
     for d in sorted(PLUGINS_DIR.iterdir()):
-        if not d.is_dir():
+        if not d.is_dir() or d.name.startswith((".", "_")):
             continue
         manifest = _ler_manifest(d.name)
         if manifest:
             manifest = dict(manifest)
             manifest.setdefault("id", d.name)
             manifest["_dir"] = str(d)
+            manifest["_ativo"] = d.name not in plugins_desativados()
             saida.append(manifest)
     return saida
+
+
+def _disabled_file() -> Path:
+    return PLUGINS_DIR / "_disabled.json"
+
+
+def plugins_desativados() -> set[str]:
+    try:
+        dados = json.loads(_disabled_file().read_text(encoding="utf-8"))
+        return {str(x) for x in dados} if isinstance(dados, list) else set()
+    except Exception:
+        return set()
+
+
+def plugin_ativo(plugin_id: str) -> bool:
+    return str(plugin_id) not in plugins_desativados()
+
+
+def set_plugin_ativo(plugin_id: str, ativo: bool) -> None:
+    desativados = plugins_desativados()
+    if ativo:
+        desativados.discard(str(plugin_id))
+    else:
+        desativados.add(str(plugin_id))
+    PLUGINS_DIR.mkdir(parents=True, exist_ok=True)
+    _disabled_file().write_text(
+        json.dumps(sorted(desativados), ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def remover_plugin(plugin_id: str) -> None:
+    """Remove a pasta de um plugin instalado (somente filho direto de plugins/)."""
+    import shutil
+    alvo = (PLUGINS_DIR / str(plugin_id)).resolve()
+    if alvo.parent != PLUGINS_DIR.resolve() or not alvo.is_dir():
+        raise ValueError(f"Plugin inválido: {plugin_id}")
+    shutil.rmtree(alvo)
+    set_plugin_ativo(plugin_id, True)

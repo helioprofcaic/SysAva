@@ -8692,3 +8692,123 @@ também não funcionava (ver IS-232).
 **Validar:** `pytest tests -q` → 44 passed; `SysAva.exe --run-module lab_receiver`
 com `LAB_PORT=5199` respondeu `/health` 200; instaladores regerados
 (`dist\SysAva_Setup.exe` e `dist\SysAva_Plugins_Setup.exe`).
+
+---
+
+## IS-234 — Plugins → Drive: mostrar o e-mail dono da pasta 🟢
+
+**Pedido:** saber qual conta de e-mail é dona da pasta do Drive configurada.
+
+**Mudança:**
+- services/drive_storage.py: get_folder_owner() consulta owners.emailAddress da pasta via Drive API.
+- iews/plugins.py (aba Drive): legenda mostra Dono: <email> ao lado de Bot e Pasta (fallback "desconhecido").
+
+**Validar:** abrir Extensões e Plugins → Drive; a legenda deve exibir Dono: hiseg.teste@gmail.com.
+
+---
+
+## IS-235 — Plugins: ativar/desativar/remover e plugin interno de Backup e Balanço Anual 🟢
+
+**Pedido:** opção de remover ou desativar plugin instalado e um plugin interno de backup/balanço anual.
+
+**Mudança:**
+- sysava_paths.py: estado em plugins/_disabled.json (plugins_desativados, plugin_ativo, set_plugin_ativo, emover_plugin restrita a filho direto de plugins/); entrada_plugin retorna None para plugin desativado; manifests_plugins inclui _ativo.
+- iews/plugins.py (Externos): botões Ativar/Desativar e Remover (com confirmação); abas de plugins desativados somem do menu.
+- iews/backup_anual.py + aba **Backup**: balanço anual (contagem das tabelas do SQLite local), geração do backup de fechamento via scripts/backup_ano_2026.py (opções Turmas/monitor/ZIP) e lista de backups existentes.
+- scripts/backup_ano_2026.py: ano do backup dinâmico (datetime.now().year).
+
+**Validar:** pytest tests/test_plugins_estado.py -q → 3 passed; Plugins → Externos → desativar um plugin remove a aba; Plugins → Backup mostra contagens e gera o ZIP.
+
+---
+
+## IS-236 — Home: erro de fusos horários mistos na Atividade Recente 🟢
+
+**Sintoma:** ValueError: Mixed timezones detected em iews/home.py na Atividade Recente.
+
+**Causa:** pd.to_datetime recebia timestamps ISO com e sem offset (SQLite/Supabase misturados).
+
+**Mudança:** iews/home.py e iews/quiz.py usam utc=True e convertem para o fuso local antes de formatar.
+
+**Validar:** abrir a Home do professor com histórico misto; a tabela deve renderizar sem erro.
+
+---
+
+## IS-237 — Workspaces anuais (2026/2027 sem perder sessão) + build do plugin Backup 🟢
+
+**Pedido:** refletir as mudanças de plugins/backup no build, corrigir o erro de fusos e permitir workspace anual (restaurar 2026 em 2027 e voltar).
+
+**Mudança:**
+- services/workspaces.py: cria cópias SQLite em data/workspaces/<id>/escola_ativa.db (do banco atual ou de um .db em data/backups), ativa/desativa alternando SYSAVA_DB_MODE=local e SYSAVA_SQLITE_PATH, recria backend e limpa local_cache sem limpar st.session_state; estado em data/workspaces/_estado.json e reaplicado no boot (pp.py).
+- iews/workspaces_view.py + item **Workspaces** no menu (admin/professor): criar, ativar, voltar ao padrão e remover.
+- iews/backup_anual.py: backup roda no próprio processo (sem subprocess, compatível com SysAva.exe congelado) e localiza scripts/backup_ano_2026.py no runtime ou nos recursos.
+- scripts/backup_ano_2026.py: expõe gerar_backup(), carrega ackup_clean.py por caminho e usa sysava_paths (runtime) e SYSAVA_SQLITE_PATH.
+- SysAva.spec: empacota scripts/backup_ano_2026.py e ackup_clean.py em scripts/ e declara iews.workspaces_view, services.workspaces, iews.backup_anual.
+- Testado: pytest tests -q → 49 passed (	est_workspaces.py, 	est_plugins_estado.py inclusos).
+
+**Validar:** no app, criar workspace a partir do backup 2026, ativar, confirmar dados de 2026 mantendo o login, e voltar ao padrão/2027. No build: gerar SysAva_Setup.exe e testar Plugins → Backup.
+
+---
+
+## IS-238 — Workspaces como contexto de professor (SQLite + Drive + Supabase próprios) 🟢
+
+**Pedido:** workspace também troca o contexto: mais de um professor pode ter SQLite local, pasta/service account do Google Drive e projeto Supabase distintos.
+
+**Mudança:**
+- services/workspaces.py: workspace.json guarda drive_folder_id, supabase_url, supabase_key, db_mode (auto se houver Supabase, senão local) e service account própria opcional em data/workspaces/<id>/drive_credentials.json; tivar/plicar_ativo definem SYSAVA_SUPABASE_*, SYSAVA_DRIVE_*, SYSAVA_SQLITE_PATH e SYSAVA_DB_MODE e restauram o contexto anterior ao voltar ao padrão; tualizar_contexto() edita sem recriar.
+- services/database.py: SYSAVA_DB_MODE tem prioridade; _supabase_credentials usa SYSAVA_SUPABASE_URL/KEY antes de secrets/.env; eset_backend() limpa URL/key em cache.
+- services/drive_storage.py: SYSAVA_DRIVE_FOLDER_ID e SYSAVA_DRIVE_SERVICE_ACCOUNT_FILE/JSON têm prioridade sobre secrets/arquivo padrão.
+- iews/workspaces_view.py: formulário de criação/edição do contexto (Drive/Supabase/modo) e legenda com o contexto de cada workspace.
+- .gitignore: data/workspaces/ ignorado (contém bancos e credenciais).
+- Testes: pytest tests -q → 50 passed (	est_contexto_drive_e_supabase_por_workspace incluso).
+
+---
+
+## IS-239 — Plugins: menu compacto e E-books em destaque com rolagem 🟢
+
+**Pedido:** reorganizar a disposição dos plugins; o Leitor de E-books ficava muito abaixo perdendo o foco.
+
+**Mudança:** iews/plugins.py troca o st.radio por st.pills (menu compacto, sem divider/descrição longa), e em **Nativos** usa seletor pills com **E-books (PDF)** como padrão no topo (Certificados em segundo); pdf_viewer com height=800 e width=100% para rolagem interna do PDF.
+
+**Validar:** Plugins → Nativos → Leitor de E-books deve abrir no topo da página e rolar dentro do visualizador.
+
+---
+
+## IS-240 — Layout wide (aproveitar a largura da tela) 🟢
+
+**Sintoma:** conteúdo centralizado em coluna estreita com grandes margens laterais em todas as páginas.
+
+**Causa:** st.set_page_config sem layout, usando o padrão centered do Streamlit (~730px).
+
+**Mudança:** pp.py passa a usar st.set_page_config(..., layout="wide").
+
+---
+
+## IS-241 — Simulador de Atividades por disciplina (Todas/Uma) 🟢
+
+**Pedido:** filtrar a simulação por disciplina.
+
+**Mudança:** services/database.py simulate_student_activities(username, subject_id=None) usa get_lessons_for_subject quando há disciplina e grava | subject_id: / | quiz_id: no histórico; iews/admin.py (aba Simulador) adiciona seletor **Disciplina** (Todas as disciplinas ou uma da turma do aluno) e o botão simula o escopo escolhido.
+
+---
+
+## IS-242 — Wizard iSeduc: extrai e-mails (Google Sala de Aula) para app_users.email 🟢
+
+**Pedido:** o bot/Wizard também extrair os e-mails dos alunos e guardar como campo de usuário.
+
+**Mudança:**
+- services/portal_wizard_bot.py: após ler os alunos em Notas, abre a opção **Dados do Google Sala de Aula** do card da turma, lê a tabela Estudante × E-mail (ignora a senha), casa por nome normalizado dentro da turma e captura o e-mail do(a) professor(a) do cabeçalho.
+- pp_users.email: coluna adicionada em docs/DATABASE_MODEL.md (CREATE + migração ADD COLUMN IF NOT EXISTS email TEXT; no Supabase existente é preciso rodar o ALTER). services/db_sqlite.py cria a coluna sob demanda em bancos locais antigos e ignora colunas ausentes em SELECT.
+- services/database.py: get_all_users/get_students_by_class trazem email (com fallback); create_user(..., email=) e update_user_email().
+- services/cadastros_prof_iseduc.py/portal_wizard.py: pacote preserva e importa e-mails de alunos e professor (lunos.csv ganhou coluna email).
+- iews/usuarios.py: campo E-mail no cadastro, coluna na tabela e busca.
+- Testes: pytest tests -q → 53 passed (inclui SQLite sem coluna email e roundtrip do pacote).
+
+**Validar:** rodar o Wizard no iSeduc e conferir data/wizard_portal.json (alunos com email) e a tela Gestão de Usuários após importar.
+
+---
+
+## IS-243 — Leitor de E-books: seletor de diretório/subpasta 🟢
+
+**Pedido:** filtrar PDFs por diretório, explicando por que aparecem os arquivos de data/Turmas.
+
+**Mudança:** iews/plugins.py adiciona seletor **Diretório de PDFs** (Todos / data/repo/ebooks / data/Turmas) e **Subpasta**, com legenda explicando que data/Turmas contém materiais de aulas/SeducTec; ind_local_pdfs(search_paths) aceita caminhos e usa SP.DATA_DIR.

@@ -117,6 +117,7 @@ def _mostrar_formulario(meu_role: str, users, classes):
             nome = st.text_input("Nome completo", key="usuarios_novo_nome")
             usuario = st.text_input("Usuário (login)", key="usuarios_novo_usuario")
             ra = st.text_input("RA", key="usuarios_novo_ra")
+            email = st.text_input("E-mail (opcional)", key="usuarios_novo_email")
         with c2:
             role = st.selectbox(
                 "Função", roles,
@@ -165,7 +166,8 @@ def _mostrar_formulario(meu_role: str, users, classes):
         return
 
     hashed = auth.hash_password(senha)
-    _, erro = db.create_user(usuario, hashed, nome, ra, role=role)
+    _, erro = db.create_user(usuario, hashed, nome, ra, role=role,
+                             email=(email or "").strip() or None)
     if erro:
         st.error(f"Não foi possível criar a conta: {erro}")
         return
@@ -392,7 +394,7 @@ def show_page():
                 alvo = busca.strip().lower()
                 texto = " ".join([
                     str(u.get("name") or ""), str(u.get("username") or ""),
-                    str(u.get("ra") or ""),
+                    str(u.get("ra") or ""), str(u.get("email") or ""),
                 ]).lower()
                 if alvo not in texto:
                     return False
@@ -407,6 +409,7 @@ def show_page():
                     "Nome": u.get("name") or "",
                     "Usuário": u.get("username") or "",
                     "RA": str(u.get("ra") or ""),
+                    "E-mail": u.get("email") or "",
                     "Função": _label_role(u.get("role")),
                     "Turma": _turma_label(u, turmas),
                     "Acesso": _status_label(u),
@@ -421,6 +424,7 @@ def show_page():
                     "Nome": st.column_config.TextColumn(width="large"),
                     "Usuário": st.column_config.TextColumn(width="medium"),
                     "RA": st.column_config.TextColumn(width="medium"),
+                    "E-mail": st.column_config.TextColumn(width="medium"),
                     "Função": st.column_config.TextColumn(width="small"),
                     "Turma": st.column_config.TextColumn(width="medium"),
                     "Acesso": st.column_config.TextColumn(width="small"),

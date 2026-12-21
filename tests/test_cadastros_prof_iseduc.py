@@ -87,3 +87,18 @@ def test_planejar_dry_run_sem_gravar(monkeypatch):
     sim = cad.importar_pacote(_pacote(), aplicar=False)
     assert sim["aplicado"] is False
     assert sim["ok"] is True
+
+
+def test_email_no_pacote_roundtrip():
+    p = _pacote()
+    p["professor"]["email"] = "prof@professor.edu.pi.gov.br"
+    p["turmas"][0]["alunos"][0]["email"] = "aluno.a@aluno.edu.pi.gov.br"
+    lido = cad.ler_pacote(json.dumps(p).encode("utf-8"))
+    t = cad._turmas_normalizadas(lido["turmas"])[0]
+    assert t["alunos"][0]["email"] == "aluno.a@aluno.edu.pi.gov.br"
+    assert cad._empacotar(lido)[:2] == b"PK"
+
+
+def test_norm_nome_ignora_acentos():
+    from services.portal_wizard_bot import _norm_nome
+    assert _norm_nome("André  Silva ") == _norm_nome("ANDRE SILVA")

@@ -86,9 +86,10 @@ def show_page():
         st.markdown("### 📊 Suas Tentativas Anteriores")
         df_attempts = pd.DataFrame(quiz_attempts)
         try:
+            from datetime import datetime as _dt
             df_attempts['Data'] = pd.to_datetime(
-                df_attempts['Data'], format='ISO8601', errors='coerce'
-            ).dt.strftime('%d/%m/%Y %H:%M')
+                df_attempts['Data'], format='ISO8601', errors='coerce', utc=True
+            ).dt.tz_convert(_dt.now().astimezone().tzinfo).dt.strftime('%d/%m/%Y %H:%M')
         except:
             pass
         st.table(df_attempts)

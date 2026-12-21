@@ -128,3 +128,7 @@ data/escola_ativa.db.bak*
 certs/
 *.pfx
 *.cer
+
+# Workspaces anuais (bancos e credenciais proprias) - nunca versionar
+data/workspaces/
+!scripts/backup_ano_2026.py

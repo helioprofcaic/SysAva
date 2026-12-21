@@ -49,16 +49,25 @@ APP_LOGO = os.path.join(project_root, "assets", "logo_sysava.png")
 if not os.path.exists(APP_LOGO):
     APP_LOGO = os.path.join(runtime_root, "assets", "logo_sysava.png")
 
+# Reaplica o workspace anual ativo (SYSAVA_SQLITE_PATH/SYSAVA_DB_MODE) antes de
+# qualquer módulo de banco ser importado.
+try:
+    from services import workspaces as _workspaces
+    _workspaces.aplicar_ativo()
+except Exception:
+    pass
+
 # Importa as funções que renderizam cada página
 
-from views import home, aulas, forum, quiz, avaliacoes, admin, login, register, gerador_aulas, plugins, portal, usuarios
+from views import home, aulas, forum, quiz, avaliacoes, admin, login, register, gerador_aulas, plugins, portal, usuarios, workspaces_view
 from services import database, auth
 import config
 
 # Título e ícone da aba do navegador (deve ser o primeiro comando st.*)
 st.set_page_config(
     page_title="SysAva",
-    page_icon=APP_LOGO if os.path.exists(APP_LOGO) else "🎓",
+    page_icon=APP_LOGO if os.path.exists(APP_LOGO) else "�YZ\"",
+    layout="wide",
 )
 
 # Define o tema da aplicação
@@ -264,6 +273,7 @@ def main():
                 opcoes_menu.append("Admin")
                 opcoes_menu.append("Plugins")
                 opcoes_menu.append("Gerador de Aulas")
+                opcoes_menu.append("Workspaces")
             
             # Identifica qual opção deve estar marcada no menu
             current_page = st.session_state.get('page', 'Home')
@@ -365,6 +375,8 @@ def main():
             gerador_aulas.show_page()
         elif page_to_show == "Portal":
             portal.show_page()
+        elif page_to_show == "Workspaces":
+            workspaces_view.show_page()
 
 
 if __name__ == "__main__":

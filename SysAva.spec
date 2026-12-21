@@ -32,6 +32,12 @@ for arq_doc in ("DATABASE_MODEL.md", "NOVO_BANCO_SCHEMA.sql"):
     if os.path.isfile(src_doc):
         datas.append((src_doc, "docs"))
 
+# Scripts internos executados pelo plugin Backup (rodam dentro do processo).
+for arq_script in ("backup_ano_2026.py", "backup_clean.py"):
+    src_script = os.path.join(ROOT, "scripts", arq_script)
+    if os.path.isfile(src_script):
+        datas.append((src_script, "scripts"))
+
 for pkg in ("streamlit", "webview", "playwright", "pandas", "pyarrow", "altair", "tornado",
             "requests", "httpx", "supabase", "postgrest", "storage3",
             "pdfplumber", "pypdf", "PIL", "bcrypt", "psutil", "dotenv",
@@ -57,7 +63,8 @@ hiddenimports += [
     "sysava_paths", "sysava_desktop", "config", "app",
     "views.home", "views.aulas", "views.forum", "views.quiz", "views.avaliacoes",
     "views.admin", "views.login", "views.register", "views.gerador_aulas",
-    "views.plugins", "views.portal", "views.usuarios",
+    "views.plugins", "views.portal", "views.usuarios", "views.backup_anual",
+    "views.workspaces_view", "services.workspaces",
 ]
 
 a = Analysis(

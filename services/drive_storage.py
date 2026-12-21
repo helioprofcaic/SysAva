@@ -52,6 +52,14 @@ def _secret(key: str, default=None):
 
 def load_service_account_info() -> dict:
     """Carrega o JSON da service account de secrets/ambiente/arquivo."""
+    # Workspace ativo (contexto do professor) tem prioridade.
+    ws_raw = os.environ.get("SYSAVA_DRIVE_SERVICE_ACCOUNT_JSON")
+    if ws_raw:
+        return json.loads(ws_raw)
+    ws_file = os.environ.get("SYSAVA_DRIVE_SERVICE_ACCOUNT_FILE")
+    if ws_file and os.path.exists(ws_file):
+        with open(ws_file, "r", encoding="utf-8") as fh:
+            return json.load(fh)
     info = _secret("gcp_service_account")
     if info:
         if isinstance(info, str):
@@ -128,7 +136,8 @@ def _folder_id_from_file() -> Optional[str]:
 
 
 def get_folder_id() -> str:
-    return str(_secret("DRIVE_FOLDER_ID")
+    return str(os.environ.get("SYSAVA_DRIVE_FOLDER_ID")
+               or _secret("DRIVE_FOLDER_ID")
                or os.environ.get("DRIVE_FOLDER_ID")
                or _folder_id_from_file()
                or DEFAULT_FOLDER_ID)
@@ -142,6 +151,17 @@ def get_service():
     info = load_service_account_info()
     creds = service_account.Credentials.from_service_account_info(info, scopes=SCOPES)
     return build("drive", "v3", credentials=creds, cache_discovery=False)
+
+
+def get_folder_owner(folder_id: Optional[str] = None) -> Optional[str]:
+    """E-mail do dono da pasta do Drive (via service account)."""
+    fid = folder_id or get_folder_id()
+    resp = get_service().files().get(
+        fileId=fid, fields="owners(emailAddress)",
+        supportsAllDrives=True,
+    ).execute()
+    owners = resp.get("owners") or []
+    return owners[0].get("emailAddress") if owners else None
 
 
 def list_files(folder_id: Optional[str] = None) -> list[dict]:

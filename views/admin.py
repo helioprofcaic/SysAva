@@ -1974,7 +1974,7 @@ def show_page():
 
     elif selected_tab == "Simulador":
             st.subheader("🤖 Simulador de Atividades de Aluno")
-            st.info("Esta ferramenta preenche o histórico de um aluno com todas as aulas e quizzes para fins de teste. A ação de 'Zerar' apaga permanentemente o histórico e as provas realizadas pelo aluno.")
+            st.info("Esta ferramenta preenche o histórico de um aluno com as aulas e quizzes (de todas as disciplinas ou de uma escolhida) para fins de teste. A ação de 'Zerar' apaga permanentemente o histórico e as provas realizadas pelo aluno.")
 
             users = db.get_all_users()
             students = {u['username']: u['name'] for u in users if u['role'] == 'student'}
@@ -1990,6 +1990,21 @@ def show_page():
                 )
 
                 if selected_student_username:
+                    enrollment_sim = db.get_user_enrollment(selected_student_username)
+                    subjects_sim = (db.get_subjects_for_class(enrollment_sim['class_id'])
+                                    if enrollment_sim else [])
+                    subjects_sim = [s for s in subjects_sim if s.get('is_active', True)]
+                    if not subjects_sim:
+                        subjects_sim = db.get_subjects() or []
+                    opcoes_disc = {"Todas as disciplinas": None}
+                    opcoes_disc.update({s['name']: s['id'] for s in subjects_sim})
+                    selected_subject_name_sim = st.selectbox(
+                        "Disciplina (simulação):",
+                        options=list(opcoes_disc.keys()),
+                        key="sim_subject_select",
+                    )
+                    selected_subject_id_sim = opcoes_disc[selected_subject_name_sim]
+
                     st.markdown("---")
                     st.markdown(f"#### Progresso Atual de **{students[selected_student_username]}**")
 
@@ -2004,10 +2019,14 @@ def show_page():
                     col_sim, col_reset = st.columns(2)
 
                     with col_sim:
-                        st.markdown("#### ✅ Simular Conclusão Total")
-                        if st.button("🚀 Simular Todas as Atividades", width="stretch", key="sim_run_btn"):
+                        alvo_txt = ("Todas as disciplinas" if selected_subject_id_sim is None
+                                    else selected_subject_name_sim)
+                        st.markdown(f"#### ✅ Simular Conclusão — {alvo_txt}")
+                        if st.button("🚀 Simular Atividades", width="stretch", key="sim_run_btn"):
                             with st.spinner("Simulando..."):
-                                _, err = db.simulate_student_activities(selected_student_username)
+                                _, err = db.simulate_student_activities(
+                                    selected_student_username,
+                                    subject_id=selected_subject_id_sim)
                                 if err: st.error(f"Erro na simulação: {err}")
                                 else: st.rerun()
 

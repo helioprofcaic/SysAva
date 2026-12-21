@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS public.app_users (
     password  TEXT NOT NULL,
     name      TEXT NOT NULL,
     ra        TEXT UNIQUE,
+    email     TEXT,
     role      TEXT DEFAULT 'student',
     status    TEXT DEFAULT 'active',
     is_active BOOLEAN DEFAULT true,
@@ -435,6 +436,7 @@ NOTIFY pgrst, 'reload schema';
 -- 11. Migracoes idempotentes para bancos existentes/legados
 -- -----------------------------------------------------------------------------
 ALTER TABLE public.app_users ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'active';
+ALTER TABLE public.app_users ADD COLUMN IF NOT EXISTS email TEXT;
 ALTER TABLE public.app_users ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT true;
 ALTER TABLE public.app_users ADD COLUMN IF NOT EXISTS is_portal BOOLEAN DEFAULT true;
 UPDATE public.app_users SET is_portal = true WHERE is_portal IS NULL;

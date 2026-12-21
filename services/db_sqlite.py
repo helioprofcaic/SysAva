@@ -339,6 +339,29 @@ class SQLiteQuery:
             for key in row.keys()
         }
 
+    # Colunas adicionadas depois do schema inicial: criadas sob demanda no
+    # SQLite local (bancos antigos/restaurados) antes de gravar.
+    _COLUNAS_NOVAS = {
+        "app_users": {"email": "TEXT"},
+    }
+
+    def _garantir_colunas(self, conn, col_info, payload):
+        extras = self._COLUNAS_NOVAS.get(self.table) or {}
+        items = payload if isinstance(payload, list) else [payload]
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            for key in list(item.keys()):
+                if key in col_info or key not in extras:
+                    continue
+                try:
+                    conn.execute(
+                        f"ALTER TABLE {_quote(self.table)} ADD COLUMN {_quote(key)} {extras[key]}"
+                    )
+                    col_info[key] = extras[key]
+                except sqlite3.Error:
+                    pass
+
     def _prepare(self, conn, col_info, payload, update=False):
         data = {}
         for key, value in (payload or {}).items():
@@ -428,6 +451,14 @@ class SQLiteQuery:
             if self._head or self._limit == 0:
                 return SQLiteResponse([], count)
 
+            pedidas = None
+            if base_cols != ["*"]:
+                pedidas = [c.strip('"') for c in base_cols]
+                existentes = [c for c in pedidas if c in col_info]
+                if existentes:
+                    base_cols = [_quote(c) for c in existentes]
+                else:
+                    base_cols, pedidas = ["*"], None
             cols_sql = ", ".join(base_cols)
             sql = f'SELECT {cols_sql} FROM {_quote(self.table)}{where}'
             if self._orders:
@@ -437,6 +468,10 @@ class SQLiteQuery:
             if self._limit is not None:
                 sql += f" LIMIT {int(self._limit)}"
             rows = [self._row(col_info, r) for r in conn.execute(sql, params)]
+            if pedidas:
+                for r in rows:
+                    for c in pedidas:
+                        r.setdefault(c, None)
             if embeds:
                 rows = self._attach_embeds(conn, rows, embeds)
             return SQLiteResponse(rows, count)
@@ -518,6 +553,7 @@ class SQLiteQuery:
         with _WRITE_LOCK:
             with self.client._connect() as conn:
                 col_info = self._table_info(conn)
+                self._garantir_colunas(conn, col_info, payload)
                 for item in items:
                     data = self._prepare(conn, col_info, item or {}, update=False)
                     if not data:
@@ -538,6 +574,7 @@ class SQLiteQuery:
         with _WRITE_LOCK:
             with self.client._connect() as conn:
                 col_info = self._table_info(conn)
+                self._garantir_colunas(conn, col_info, payload)
                 data = self._prepare(conn, col_info, payload, update=True)
                 if not data:
                     return SQLiteResponse([])
@@ -580,6 +617,7 @@ class SQLiteQuery:
         with _WRITE_LOCK:
             with self.client._connect() as conn:
                 col_info = self._table_info(conn)
+                self._garantir_colunas(conn, col_info, payload)
                 for item in items:
                     data = self._prepare(conn, col_info, item or {}, update=False)
                     if not data:

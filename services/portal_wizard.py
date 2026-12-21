@@ -131,6 +131,7 @@ def _pacote_de_workspace(ws: dict[str, Any]) -> dict[str, Any]:
             "nome": str(prof.get("nome") or "").strip(),
             "ra": str(prof.get("ra") or "").strip(),
             "perfil": str(prof.get("perfil") or "Professor(a)"),
+            "email": str(prof.get("email") or "").strip(),
         },
         "escola": {
             "nome": str(escola.get("nome") or "").strip(),
