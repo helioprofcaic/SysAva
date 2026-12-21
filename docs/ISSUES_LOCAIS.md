@@ -8826,3 +8826,13 @@ com `LAB_PORT=5199` respondeu `/health` 200; instaladores regerados
 - installer/SysAva.iss: também copia esses modelos (onlyifdoesntexist) para o runtime e cria Documentos\SysAva\.streamlit.
 - scripts/build_sysava.ps1: remove arquivos proibidos das pastas de plugins e aborta o build (Assert-SemSegredos) se .env, secrets.toml, credentials.json, drive_credentials.json, wizard_portal_session.json ou eceiver_secret.key aparecerem em dist\SysAva ou dist\plugins_build.
 - Verificado que o dist atual não continha esses arquivos; testes: 55 passed (	est_templates_build.py).
+
+---
+
+## IS-245 — Instalacao local sem Inno Setup/assinatura (padrao BlueMediaDown) 🟢
+
+**Pedido:** usar o mesmo contorno do BlueMediaDown (D:\Dev\_tools\BlueMediaDown\install.bat) para instalar no Windows sem depender de instalador assinado.
+
+**Mudança:**
+- install.bat na raiz: garante .sysenv, instala deps/PyInstaller, chama scripts\build_sysava.ps1 -SkipInstallers, para o SysAva.exe, copia dist\SysAva para C:\Local\Programs\SysAva (robocopy /MIR), prepara Documentos\SysAva (data/logs/Turmas/repo/plugins/backups/.streamlit) e instala os plugins de dist\plugins_build (inclui monitor_runtime), cria atalhos na Area de Trabalho e Menu Iniciar.
+- scripts/build_sysava.ps1: novo parametro -SkipInstallers para pular a geracao dos Setup Inno Setup.

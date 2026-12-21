@@ -77,3 +77,10 @@ para `Documentos\SysAva` na instalacao/primeiro uso): `.env.example`,
 `wizard_portal_session.json`, `receiver_secret.key`) nunca devem ir para `dist`; o
 `scripts\build_sysava.ps1` aborta o build se encontrar esses arquivos em `dist\SysAva` ou
 `dist\plugins_build`.
+
+## Instalacao local sem assinatura (install.bat)
+
+Alternativa ao SysAva_Setup.exe (inspirada no BlueMediaDown): rode install.bat na raiz.
+Ele usa o .sysenv, roda o PyInstaller com -SkipInstallers (sem Inno Setup/assinatura), copia
+dist\SysAva para C:\Local\Programs\SysAva, instala os plugins em Documentos\SysAva e cria
+atalhos no Desktop/Menu Iniciar.

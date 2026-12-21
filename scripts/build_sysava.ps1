@@ -3,6 +3,7 @@ param(
     [switch]$SkipTests,
     [switch]$SkipCore,
     [switch]$SkipPlugins,
+    [switch]$SkipInstallers,
     [string]$SignPfx = "",
     [string]$SignThumbprint = "",
     [string]$SignPasswordEnv = "CODE_SIGN_PFX_PASSWORD",
@@ -168,7 +169,9 @@ if (-not $isccPath) {
     )
     $isccPath = $candidatos | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 }
-if ($isccPath) {
+if ($SkipInstallers) {
+    Write-Host "==> Geracao de instaladores Inno Setup ignorada (-SkipInstallers)." -ForegroundColor Yellow
+} elseif ($isccPath) {
     if (-not $SkipCore) {
         Write-Host "==> Gerando SysAva_Setup.exe..." -ForegroundColor Cyan
         & $isccPath (Join-Path $Root "installer\SysAva.iss")
