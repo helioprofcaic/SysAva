@@ -50,6 +50,23 @@ function Sign-Arquivo([string]$Caminho) {
     & $script:Signtool @signCmdArgs
     if ($LASTEXITCODE -ne 0) { throw "Falha ao assinar $Caminho (signtool exit $LASTEXITCODE)." }
 }
+$script:ArquivosProibidos = @(
+    ".env", "secrets.toml", "credentials.json", "drive_credentials.json",
+    "wizard_portal_session.json", "receiver_secret.key"
+)
+function Assert-SemSegredos([string[]]$Pastas) {
+    $achados = @()
+    foreach ($p in $Pastas) {
+        if (Test-Path $p) {
+            $achados += Get-ChildItem -LiteralPath $p -Recurse -Force -File -ErrorAction SilentlyContinue |
+                Where-Object { $_.Name -in $script:ArquivosProibidos }
+        }
+    }
+    if ($achados.Count -gt 0) {
+        $lista = ($achados | ForEach-Object { $_.FullName }) -join "`n  "
+        throw "Build abortado: credenciais reais encontradas no pacote (use templates/):`n  $lista"
+    }
+}
 Write-Host "==> Build Windows SysAva" -ForegroundColor Cyan
 $py = Join-Path $Root ".sysenv\Scripts\python.exe"
 if (-not (Test-Path $py)) {
@@ -78,6 +95,7 @@ if (-not $SkipCore) {
     if ($LASTEXITCODE -ne 0) { throw "PyInstaller falhou." }
     $distDir = Join-Path $Root "dist\SysAva"
     if (-not (Test-Path $distDir)) { throw "Saida dist\SysAva nao encontrada." }
+    Assert-SemSegredos @($distDir)
     Sign-Arquivo (Join-Path $distDir "SysAva.exe")
     $zip = Join-Path $Root "dist\SysAva_windows.zip"
     if (Test-Path $zip) { Remove-Item -LiteralPath $zip -Force }
@@ -98,6 +116,9 @@ if (-not $SkipPlugins) {
         $dst = Join-Path $stage $p
         Copy-Item -Recurse -Force $src $dst
         Get-ChildItem -Recurse -Force $dst -Directory -Filter "__pycache__" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+        Get-ChildItem -Recurse -Force $dst -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -in $script:ArquivosProibidos } |
+            Remove-Item -Force -ErrorAction SilentlyContinue
     }
 
     # Runtime do monitor (receiver/agente/tela/bandejas) - copia limpa, sem dados locais
@@ -133,6 +154,7 @@ if (-not $SkipPlugins) {
     if (Test-Path -LiteralPath $monCat) {
         Copy-Item -Recurse -Force $monCat (Join-Path $monDst "categorias")
     }
+    Assert-SemSegredos @($stage)
     Write-Host "==> Plugins preparados em $stage"
 }
 

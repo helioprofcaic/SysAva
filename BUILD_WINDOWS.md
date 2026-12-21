@@ -66,3 +66,14 @@ Também aceita certificado instalado no Windows com `-SignThumbprint <thumbprint
 `SysAva.exe`, `SysAva_Setup.exe` e `SysAva_Plugins_Setup.exe` com timestamp SHA-256.
 Para distribuir fora das máquinas do laboratório, use um certificado de Autoridade Certificadora
 (OV/EV); `certs/`, `*.pfx` e `*.cer` estão no `.gitignore` e não devem ser versionados.
+
+## Templates de credenciais
+
+O build leva apenas modelos em `templates/` (empacotados em `_internal\templates` e copiados
+para `Documentos\SysAva` na instalacao/primeiro uso): `.env.example`,
+`.streamlit\secrets.toml.example`, `data\credentials.example.json`,
+`data\drive_credentials.example.json` e `LEIA-CREDENCIAIS.txt`. Credenciais reais
+(`.env`, `secrets.toml`, `credentials.json`, `drive_credentials.json`,
+`wizard_portal_session.json`, `receiver_secret.key`) nunca devem ir para `dist`; o
+`scripts\build_sysava.ps1` aborta o build se encontrar esses arquivos em `dist\SysAva` ou
+`dist\plugins_build`.

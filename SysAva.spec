@@ -38,6 +38,14 @@ for arq_script in ("backup_ano_2026.py", "backup_clean.py"):
     if os.path.isfile(src_script):
         datas.append((src_script, "scripts"))
 
+# Apenas MODELOS de credenciais (placeholders); segredos reais nunca entram.
+tpl_dir = os.path.join(ROOT, "templates")
+if os.path.isdir(tpl_dir):
+    for arq_tpl in os.listdir(tpl_dir):
+        src_tpl = os.path.join(tpl_dir, arq_tpl)
+        if os.path.isfile(src_tpl):
+            datas.append((src_tpl, "templates"))
+
 for pkg in ("streamlit", "webview", "playwright", "pandas", "pyarrow", "altair", "tornado",
             "requests", "httpx", "supabase", "postgrest", "storage3",
             "pdfplumber", "pypdf", "PIL", "bcrypt", "psutil", "dotenv",

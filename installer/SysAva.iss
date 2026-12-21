@@ -30,6 +30,12 @@ Name: "startmenuicon"; Description: "Criar atalho no Menu &Iniciar"; GroupDescri
 
 [Files]
 Source: "..\dist\SysAva\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Modelos de credenciais (placeholders): o usuario preenche os seus arquivos .env/secrets/credentials.
+Source: "..\dist\SysAva\_internal\templates\env.example"; DestDir: "{userdocs}\SysAva"; DestName: ".env.example"; Flags: onlyifdoesntexist ignoreversion
+Source: "..\dist\SysAva\_internal\templates\secrets.toml.example"; DestDir: "{userdocs}\SysAva\.streamlit"; DestName: "secrets.toml.example"; Flags: onlyifdoesntexist ignoreversion
+Source: "..\dist\SysAva\_internal\templates\credentials.example.json"; DestDir: "{userdocs}\SysAva\data"; DestName: "credentials.example.json"; Flags: onlyifdoesntexist ignoreversion
+Source: "..\dist\SysAva\_internal\templates\drive_credentials.example.json"; DestDir: "{userdocs}\SysAva\data"; DestName: "drive_credentials.example.json"; Flags: onlyifdoesntexist ignoreversion
+Source: "..\dist\SysAva\_internal\templates\LEIA-CREDENCIAIS.txt"; DestDir: "{userdocs}\SysAva"; DestName: "LEIA-CREDENCIAIS.txt"; Flags: onlyifdoesntexist ignoreversion
 
 [Dirs]
 ; Dados e plugins ficam em Documentos\SysAva; plugins\ é irmão de data\ (fora de data).
@@ -38,6 +44,7 @@ Name: "{userdocs}\SysAva\data"; Flags: uninsneveruninstall
 Name: "{userdocs}\SysAva\data\logs"; Flags: uninsneveruninstall
 Name: "{userdocs}\SysAva\data\Turmas"; Flags: uninsneveruninstall
 Name: "{userdocs}\SysAva\data\repo"; Flags: uninsneveruninstall
+Name: "{userdocs}\SysAva\.streamlit"; Flags: uninsneveruninstall
 Name: "{userdocs}\SysAva\plugins"; Flags: uninsneveruninstall
 Name: "{userdocs}\SysAva\backups"; Flags: uninsneveruninstall
 

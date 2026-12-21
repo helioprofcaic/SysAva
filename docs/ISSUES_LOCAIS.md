@@ -8812,3 +8812,17 @@ com `LAB_PORT=5199` respondeu `/health` 200; instaladores regerados
 **Pedido:** filtrar PDFs por diretório, explicando por que aparecem os arquivos de data/Turmas.
 
 **Mudança:** iews/plugins.py adiciona seletor **Diretório de PDFs** (Todos / data/repo/ebooks / data/Turmas) e **Subpasta**, com legenda explicando que data/Turmas contém materiais de aulas/SeducTec; ind_local_pdfs(search_paths) aceita caminhos e usa SP.DATA_DIR.
+
+---
+
+## IS-244 — Build: templates de credenciais e trava contra segredos reais 🟢
+
+**Pedido:** o build não deve distribuir credenciais pessoais (iSeduc/Google/Drive/Supabase); deve levar apenas modelos.
+
+**Mudança:**
+- 	emplates/: env.example, secrets.toml.example, credentials.example.json, drive_credentials.example.json, LEIA-CREDENCIAIS.txt (apenas placeholders).
+- SysAva.spec: empacota 	emplates/ em _internal/templates.
+- sysava_paths.garantir_dirs(): em instalação (runtime != recursos) copia os modelos para Documentos\SysAva (.env.example, .streamlit\secrets.toml.example, data\*example.json, LEIA-CREDENCIAIS.txt) sem criar/sobrescrever credenciais reais.
+- installer/SysAva.iss: também copia esses modelos (onlyifdoesntexist) para o runtime e cria Documentos\SysAva\.streamlit.
+- scripts/build_sysava.ps1: remove arquivos proibidos das pastas de plugins e aborta o build (Assert-SemSegredos) se .env, secrets.toml, credentials.json, drive_credentials.json, wizard_portal_session.json ou eceiver_secret.key aparecerem em dist\SysAva ou dist\plugins_build.
+- Verificado que o dist atual não continha esses arquivos; testes: 55 passed (	est_templates_build.py).

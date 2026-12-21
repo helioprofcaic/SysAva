@@ -1,0 +1,17 @@
+TEMPLATES DE CREDENCIAIS DO SYSAVA
+==================================
+
+Os arquivos abaixo sao apenas MODELOS (placeholders). Preencha os seus e
+mantenha os arquivos finais somente neste computador; nao distribua.
+
+Em Documentos\SysAva:
+- env.example               -> copie para ".env" (Supabase, IA, SMTP, SYSAVA_DB_MODE)
+- secrets.toml.example      -> copie para ".streamlit\secrets.toml" (Streamlit)
+- data\credentials.example.json       -> copie para "data\credentials.json" (iSeduc)
+- data\drive_credentials.example.json -> copie para "data\drive_credentials.json" (Google Drive)
+
+Tambem e possivel configurar o Drive direto em Extensoes e Plugins > Drive,
+e o Supabase/Administrador em Admin > Setup.
+
+O wizard do portal iSeduc abre o navegador para login manual e nao salva a
+sua senha.

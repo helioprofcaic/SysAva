@@ -56,11 +56,37 @@ LEGACY_PLUGINS_DIR = DATA_DIR / "repo" / "plugins"
 
 def garantir_dirs() -> None:
     for p in (RUNTIME_DIR, DATA_DIR, PLUGINS_DIR, BACKUPS_DIR, LOGS_DIR,
-              DATA_DIR / "Turmas", DATA_DIR / "repo"):
+              DATA_DIR / "Turmas", DATA_DIR / "repo", RUNTIME_DIR / ".streamlit"):
         try:
             p.mkdir(parents=True, exist_ok=True)
         except Exception:
             pass
+    _instalar_templates()
+
+
+def _instalar_templates() -> None:
+    """Copia os modelos de credenciais (nunca segredos reais) para o runtime."""
+    try:
+        if RESOURCES_DIR.resolve() == RUNTIME_DIR.resolve():
+            return
+        src = RESOURCES_DIR / "templates"
+        if not src.is_dir():
+            return
+        import shutil
+        mapa = {
+            "env.example": RUNTIME_DIR / ".env.example",
+            "secrets.toml.example": RUNTIME_DIR / ".streamlit" / "secrets.toml.example",
+            "credentials.example.json": DATA_DIR / "credentials.example.json",
+            "drive_credentials.example.json": DATA_DIR / "drive_credentials.example.json",
+            "LEIA-CREDENCIAIS.txt": RUNTIME_DIR / "LEIA-CREDENCIAIS.txt",
+        }
+        for origem, destino in mapa.items():
+            arq = src / origem
+            if arq.is_file() and not destino.exists():
+                destino.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(arq, destino)
+    except Exception:
+        pass
 
 
 def plugin_dir(plugin_id: str) -> Path:
